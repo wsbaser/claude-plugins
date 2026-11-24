@@ -86,6 +86,9 @@ def main():
     prev = data.get("results") or {}
     run = json.loads((wd / "results" / "run.json").read_text(encoding="utf-8"))
     partial = bool(run.pop("partial", False)) and bool(prev)
+    # The page's own link feeds its "Copy fix prompt" buttons; keep it across runs.
+    if not run.get("artifact") and (prev.get("run") or {}).get("artifact"):
+        run["artifact"] = prev["run"]["artifact"]
 
     new_steps = {}
     for f in sorted((wd / "results" / "steps").glob("*.json")):

@@ -18,9 +18,12 @@
                 { "label": "BE", "value": "unknown", "how": "no version endpoint" } ]
   },
   "notes": "Anything the reader should know about the run as a whole (HTML).",
+  "artifact": "https://claude.ai/artifact/…",
   "partial": false
 }
 ```
+
+- `artifact` is the page's own link (the one you publish to). Each failed step and failed issue gets a **Copy fix prompt** button whose prompt names this link, so the next session can re-run and republish the same page. `finish.py` carries it over from the earlier run when left out.
 
 - `user` describes the account, e.g. "configured test account" or a role. It is never a password, and it is not an email address either unless the config says that's fine.
 - `partial: true` re-runs only some steps. Earlier results of the other steps are kept, together with their published evidence.

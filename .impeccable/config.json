@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-12T13:58:35.132Z",
+        "reason": "owner brief: reports keep acceptance-run style, whose template uses Inter"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/44575-1794489371/content/review-page-v3.html"
+        ],
+        "createdAt": "2026-11-12T13:58:46.281Z",
+        "reason": "agent checked CSS: .bar and .tbl are wrappers, padding sits on inner .col and table cells; throwaway mockup"
+      }
+    ]
+  }
+}

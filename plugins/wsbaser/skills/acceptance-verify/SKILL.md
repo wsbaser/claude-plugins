@@ -16,7 +16,9 @@ The page is the companion skill's template (`../acceptance-run/assets/template.h
 ## Inputs
 
 - The artifact link (claude.ai/artifact/… or claude.ai/code/artifact/…). Required.
-- Optional scope: "only the failed steps", "phase 3", "skip the optional steps", "no video".
+- Optional scope: "only the failed steps", "only steps 3.2, 3.4", "phase 3", "skip the optional steps", "no video".
+
+**Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the diagnosis and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix. A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
 
 ## 1. Load the run
 
@@ -199,7 +201,7 @@ Write what worked into the app notes so the next run starts with it. If all five
 
 ## 5. Finish, preview, publish
 
-1. Write `results/run.json`: run id, who ran it, start and end time, environment, builds and runner notes. Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
+1. Write `results/run.json`: run id, who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
 2. Build:
    ```bash
    python <skill-dir>/scripts/finish.py <workdir>

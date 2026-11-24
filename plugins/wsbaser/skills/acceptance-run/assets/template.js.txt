@@ -154,7 +154,7 @@
     steps.forEach(function (s, i) {
       if (s.ph !== last) { h += '<h3>' + s.ph + ' · ' + esc(phases[s.ph].t) + '</h3>'; last = s.ph; }
       var r = dotRes(s.id), mine = state.res[s.id] && autoRes(s.id) && state.res[s.id] !== autoRes(s.id);
-      h += '<button class="srow" data-i="' + i + '"' + (i === state.cur ? ' aria-current="step"' : '') + '><span class="dot ' + r + (mine ? ' you' : '') + '" aria-label="' + (r || 'to do') + (mine ? ', set by you' : '') + '">' + (glyph[r] || '') + '</span><span class="n">' + s.id + '</span><span class="ti">' + esc(s.t) + '</span></button>';
+      h += '<button class="srow" data-i="' + i + '" title="' + esc(s.id + ' ' + s.t) + '"' + (i === state.cur ? ' aria-current="step"' : '') + '><span class="dot ' + r + (mine ? ' you' : '') + '" aria-label="' + (r || 'to do') + (mine ? ', set by you' : '') + '">' + (glyph[r] || '') + '</span><span class="n">' + s.id + '</span><span class="ti">' + esc(s.t) + '</span></button>';
       opts += '<option value="' + i + '"' + (i === state.cur ? ' selected' : '') + '>' + s.id + ' ' + esc(s.t) + (r ? ' (' + r + ')' : '') + '</option>';
     });
     $('rail').innerHTML = h; $('pick').innerHTML = opts;
@@ -435,6 +435,115 @@ function failText(s) {
     plain(r.summary || "")
   );
 }
+// A failed item hands off as one prompt: everything a fresh session needs to fix it,
+// re-run the steps and republish this page, so the reader never has to explain the failure again.
+var FIX_FIRST = {
+  product:
+    "Find the root cause in the code and fix it. The runner's diagnosis above is a first look, not a proven cause: reproduce the failure, confirm or replace the diagnosis, then fix.",
+  run:
+    "The runner could not tell whether the app or the page is wrong. Settle that first from the AC, the ticket and the code. If the app is wrong, fix the code. If the page's detail or the runner's way of driving the control is wrong, change nothing in the product: the re-run corrects the expectation (pageSaid + why) or drives the control the way the component needs.",
+  env:
+    "The environment failed (data, permissions, deploy), not necessarily the product. Fix or work around the environment first; change product code only if the investigation shows the app is at fault.",
+  known:
+    "This matches a known issue. Fix it if it belongs to this ticket; if it does not, say so and stop before re-running.",
+};
+function fixIds(ids) {
+  // Steps blocked by these failures can only be checked again together with them.
+  var out = ids.slice();
+  steps.forEach(function (s) {
+    var r = RS[s.id];
+    if (r && r.status === "blocked" && out.indexOf(r.needs) >= 0 && out.indexOf(s.id) < 0) out.push(s.id);
+  });
+  return out;
+}
+function fixPrompt(ids) {
+  var run = (R && R.run) || {},
+    env = run.env || {},
+    url = run.artifact || "",
+    first = RS[ids[0]] || {},
+    rerun = fixIds(ids),
+    L = [];
+  var what = first.issue ? '"' + first.issue + '"' : "in step" + (ids.length > 1 ? "s " : " ") + ids.join(", ");
+  L.push(
+    "Fix the acceptance-test failure " + what + " of " + M.ticket + (M.title ? " (" + M.title + ")" : "") +
+      ", re-run the failed steps, and update the acceptance page with the new result."
+  );
+  L.push("");
+  L.push("Acceptance page: " + (url || "<paste this page's claude.ai/artifact link>"));
+  if (M.ticketUrl) L.push("Ticket: " + M.ticketUrl);
+  ids.forEach(function (id) {
+    var s = steps[byId[id]] || { t: id },
+      r = RS[id] || {},
+      f = r.failure || {};
+    L.push("");
+    L.push(
+      "## Step " + id + ": " + s.t + ((s.ac || []).length ? " (" + s.ac.join(", ") + ")" : "") +
+        (r.cause ? " · cause: " + (CAUSE_LABEL[r.cause] || r.cause) : "")
+    );
+    if (s.d) L.push("Do: " + plain(s.d));
+    if (s.e) L.push("Expect: " + plain(s.e));
+    if (r.summary) L.push("What happened: " + plain(r.summary));
+    if (state.res[id] === "fail" && state.note[id]) L.push("Tester's note: " + state.note[id]);
+    if (f.expected != null) L.push("Expected: " + f.expected);
+    if (f.actual != null) L.push("Actual: " + f.actual);
+    var bad = (r.checks || []).filter(function (c) { return !c.ok; });
+    if (bad.length) {
+      L.push("Failed checks:");
+      bad.forEach(function (c) {
+        L.push("- " + plain(c.what || "") + ': expected "' + c.expected + '", actual "' + c.actual + '"' + (c.how ? " (" + c.how + ")" : ""));
+      });
+    }
+    if (f.diagnosis) L.push("Runner's diagnosis: " + plain(f.diagnosis));
+    if (f.where) L.push("Start in: " + f.where);
+    var calls = (r.http || []).filter(function (x) { return x.key || (x.status >= 400 && x.ok !== true); });
+    calls.forEach(function (x) { L.push("API: " + x.method + " " + x.url + " -> " + x.status + (x.res ? " " + String(x.res).slice(0, 300) : "")); });
+    (r.console || []).filter(function (c) { return c.level === "error"; }).slice(0, 5).forEach(function (c) { L.push("Console error: " + c.text); });
+    var ev = (r.shots || []).map(function (x) { return x.src; });
+    if (r.video && r.video.src) ev.push(r.video.src);
+    if (ev.length) L.push("Evidence on the page: " + ev.join(", "));
+    if ((r.workarounds || []).length) L.push("Environment patches used: " + r.workarounds.join(", "));
+  });
+  var blocked = rerun.filter(function (id) { return ids.indexOf(id) < 0; });
+  if (blocked.length) L.push("", "Blocked by this failure, re-run them too: " + blocked.join(", "));
+  L.push("", "## How the run was done");
+  if (env.app) L.push("App: " + env.app + (env.tenant ? " · tenant " + env.tenant : ""));
+  (env.builds || []).forEach(function (b) { L.push("Build " + b.label + ": " + b.value + (b.how ? " (" + b.how + ")" : "")); });
+  if (run.notes) L.push("Runner notes: " + plain(run.notes));
+  var vals = Object.keys((R && R.values) || {});
+  if (vals.length) L.push("Test data from the run: " + vals.map(function (k) { return k + "=" + R.values[k]; }).join(", "));
+  (M.knownIssues || []).forEach(function (k) { L.push("Known issue: " + k); });
+  L.push("", "## What to do");
+  L.push("1. " + (FIX_FIRST[first.cause] || FIX_FIRST.product));
+  L.push("2. Make the fix on the branch the run tested (Build lines above). Keep it to this failure. Add or update a test where the repo already tests this code, then build.");
+  L.push(
+    "3. Re-test with /wsbaser:acceptance-verify " + (url || "<the page link>") + " scope: only steps " + rerun.join(", ") +
+      ' (a partial run, "partial": true). Run it against a build that contains the fix (serve it locally if it is not deployed), and recreate whatever starting state these steps need. It republishes this same page.'
+  );
+  L.push("4. Report the root cause, the fix (files changed) and the new result of each re-run step, with the page link. Do not commit or push unless I ask.");
+  return L.join("\n");
+}
+function fixBtn(ids) {
+  return '<button class="vbtn fix" data-fix="' + esc(ids.join(",")) + '" title="Copies a prompt for a Claude Code session: fix this, re-run the steps, update this page">Copy fix prompt</button>';
+}
+function copyFix(b) {
+  var txt = fixPrompt(b.getAttribute("data-fix").split(","));
+  function done(msg) { b.textContent = msg; setTimeout(function () { b.textContent = "Copy fix prompt"; }, 2500); }
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = txt; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    if (ok) done("Copied. Paste into Claude Code");
+    else window.prompt("Copy this prompt (Ctrl+C):", txt);
+  }
+  try { navigator.clipboard.writeText(txt).then(function () { done("Copied. Paste into Claude Code"); }, fallback); } catch (e) { fallback(); }
+}
+document.addEventListener("click", function (e) {
+  var b = e.target.closest && e.target.closest("[data-fix]");
+  if (b) { e.preventDefault(); e.stopPropagation(); copyFix(b); }
+}, true);
 function evTotals() {
   var t = {
     checks: 0,
@@ -843,6 +952,15 @@ function evHtml(s) {
       (f.where
         ? '<span class="cap">Start in <code>' + esc(f.where) + "</code></span>"
         : "") +
+      (st === "fail"
+        ? "<span>" +
+          fixBtn(
+            r.issue
+              ? steps.filter(function (x) { return RS[x.id] && RS[x.id].status === "fail" && RS[x.id].issue === r.issue; }).map(function (x) { return x.id; })
+              : [s.id]
+          ) +
+          "</span>"
+        : "") +
       "</div>";
   }
   if ((r.checks || []).length) h += checksHtml(r.checks);
@@ -912,12 +1030,12 @@ function groupAtt(list) {
     // The group shows the cause most of its steps share.
     var n = {}, r0 = RS[g[0].id];
     g.forEach(function (s) { var c = RS[s.id].cause || ""; n[c] = (n[c] || 0) + 1; if (n[c] > (n[r0.cause || ""] || 0)) r0 = RS[s.id]; });
-    return attItem(g[0])
+    return attItem(g[0], g.map(function (s) { return s.id; }))
       .replace(/<h3>[\s\S]*?<\/h3>/, "<h3>" + esc(x) + ' <span class="status ' + esc(r0.status) + '">' + g.length + " steps</span>" + causeChip(r0) + "</h3>")
       .replace(/<\/div><\/div>$/, '<div class="chips">' + g.map(function (s) { return chip(s.id); }).join("") + "</div></div></div>");
   });
 }
-function attItem(s) {
+function attItem(s, ids) {
   var r = RS[s.id] || {},
     list = shotList(s.id),
     e = state.res[s.id] || r.status || "todo",
@@ -960,6 +1078,7 @@ function attItem(s) {
         esc(ac == null ? "" : ac) +
         "</dd></dl>"
       : "") +
+    (e === "fail" && RS[s.id] ? '<p class="fix-row">' + fixBtn(ids || [s.id]) + "</p>" : "") +
     "</div></div>"
   );
 }
