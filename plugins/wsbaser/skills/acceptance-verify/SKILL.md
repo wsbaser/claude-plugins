@@ -1,6 +1,6 @@
 ---
 name: wsbaser:acceptance-verify
-description: Runs an acceptance-run page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-run), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every step, API calls with bodies, the action trail, console output, links to the records it created). It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand. Use whenever the user shares an acceptance-run artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, or check whether a story can be closed — even if they don't say "verify".
+description: Runs an acceptance-run page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-run), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every step, API calls with bodies, the action trail, console output, links to the records it created). For every failure it traces the root cause in the code, proves it where it can, and proposes the fix as a diff, using wsbaser:decide when there is a real choice between fixes. It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand and knows what to fix. Use whenever the user shares an acceptance-run artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, find out why an acceptance step fails, or check whether a story can be closed — even if they don't say "verify".
 ---
 
 # Acceptance verify
@@ -18,7 +18,7 @@ The page is the companion skill's template (`../acceptance-run/assets/template.h
 - The artifact link (claude.ai/artifact/… or claude.ai/code/artifact/…). Required.
 - Optional scope: "only the failed steps", "only steps 3.2, 3.4", "phase 3", "skip the optional steps", "no video".
 
-**Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the diagnosis and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix. A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
+**Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the root cause, the proposed fix with its diff, and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix. A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
 
 ## 1. Load the run
 
@@ -114,6 +114,7 @@ Run the phases in order. Each one builds on the data the previous one created.
 - `check(what, target, expected, { how, ac, mode })`: reads the element (a selector or `{ text }`), compares it with the Expect wording (whitespace-normalised, `contains` by default) and keeps the check;
 - `end()`: stops the ticker and returns timing, checks and the step's API calls in one object;
 - `api(method, path, body)`: sends a request with the same `Authorization` header the app itself last used, so API steps run as the logged-in user. The header stays in page memory only; it is never returned, logged or written anywhere. Call it after the app has made at least one API request (any screen load does);
+- `did(text)`: adds an action the recorder can't see (a workaround applied, a reload, a database read). Clicks, typing, choices, keys, page changes and `api()` calls are recorded by themselves and come back from `end()` as the step's `actions`;
 - `pick(inputSelector, text)`: types into a dropdown and clicks the option whose text is exactly `text`, for dropdowns whose options render outside the accessibility tree;
 - `outline(selector, text)` / `clear()` for the proof shot, `text(selector)` and `has(text)` for reads, `take({ keep })` for the raw API log, `uncheck(i)` to drop a wrong check.
 
@@ -130,7 +131,7 @@ The step file exists before the next step starts, so a crash loses nothing and a
 
 **After each phase:**
 1. Check the clips: `python <skill-dir>/scripts/clipcheck.py <workdir>`, open the printed `file:///…/clipcheck.html` in a page that is not recording, wait for the title `done`, save `() => window.__clipcheck` to `results/clipcheck.json`, then `clipcheck.py <workdir> --apply results/clipcheck.json`. It drops damaged clips and fixes compressed ones, with a note on the step. A problem found here is fixed in the next phase (restart the ticker, no second tab), not discovered by the reader.
-2. Publish the progress: `run.json` with `"inProgress": true`, then step 5 below. The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status.
+2. Publish the progress: `run.json` with `"inProgress": true`, then section 6 below (no root-cause analysis yet; it comes once, after the last phase). The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status.
 
 **When the environment blocks every step** (for example, the deployed frontend and backend disagree), first try a workaround that keeps the user's path real. For a request the app sends wrong or incomplete, copy `scripts/patch.js.txt` to `<workdir>/patches/<name>.js` and fill in its rule: it already decodes Blazor's byte bodies, only fills what is missing, and counts what it changed (`window.__avPatch_<name>.hits()`). Load it after the helper, and in every `initScript`. If it works:
 - mark the first affected step `fail` with cause `env`;
@@ -170,7 +171,7 @@ The test is always the AC, not the page's wording of it. Never correct an expect
    - `run`: you couldn't settle whether the app or the page is right (see "Judge, don't just compare"; a page detail you could settle is a correction, not a failure).
    - `env`: data or permissions in the environment. A missing deploy is not a cause here: pre-flight already moved the run to a local build.
 
-   For `product`, take one quick look at the code named in the step's `k` or `how` text and give `failure.where` as `file:line`.
+   For `product`, take one quick look at the code named in the step's `k` or `how` text and give `failure.diagnosis` and `failure.where` (`file:line`). That is a first look; the full root-cause analysis comes after the run (section 5).
 4. Decide what this does to later steps. If they need what this step should have produced, produce it another way (the API with the app's login, another screen, a fresh record) and carry on; say on the later step how its starting state was made. `blocked` is only for a later step whose starting state truly cannot exist without this one, and it names that step in `needs` (e.g. `"needs": "3.5"`). `build.py` refuses a `blocked` step without it.
 
 ### Where the run happens decides what you can see
@@ -199,14 +200,26 @@ Write what worked into the app notes so the next run starts with it. If all five
 
 **Before finishing, count.** Every step has a result; no `blocked` without a failed `needs` step; no `manual` the page didn't mark `human`; no step passed on data other than the run's own. If any of these fail, go back and do the step.
 
-## 5. Finish, preview, publish
+## 5. Root cause and fix
+
+A red step without a cause leaves the reader to start the investigation over. So once every step has a result, and before the final build, find out why each failure happens and propose the fix. Follow `references/root-cause.md`; in short:
+
+1. **One analysis per issue**: every `product` failure (required), plus `run` and in-repo `env` failures the code can settle. Not `known` ones.
+2. **Trace backwards** from the recorded evidence (failing check, API bodies, console, rows) to the line that produces the wrong value, and from there to the change that made it wrong: this branch or something older (`git blame`, the branch's diff against its base). Root cause is the decision in the code, not the symptom on screen.
+3. **Prove it** the cheapest way that settles it: the run's own workaround, a local experiment (change, rebuild, repeat the failing check, then revert so the worktree is exactly as tested), a test, a data read. Record the proof and a confidence.
+4. **Propose the fix**: list the real options, write the chosen one as a diff. One clear option: pick it yourself. A genuine trade-off, or a fix that changes a contract, stored data or what the user sees: use **`wsbaser:decide`** on all such issues at once; it researches, picks, and marks the few that need the owner.
+5. Write `results/rca.json`. `finish.py` puts each root cause and fix on its steps; the page shows them under the failure and the **Copy fix prompt** carries them.
+
+Give each issue to a subagent when there are several (they read code in parallel; run local experiments one at a time, since they share the worktree and the served build). Never leave product code changed, never commit: the page proposes, the fix prompt applies.
+
+## 6. Finish, preview, publish
 
 1. Write `results/run.json`: run id, who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
 2. Build:
    ```bash
    python <skill-dir>/scripts/finish.py <workdir>
    ```
-   Fix every `error:`. It checks that every referenced file exists, that every fail has a cause, and that nothing looks like a credential. It writes the page and `publish.json`.
+   Fix every `error:`. It checks that every referenced file exists, that every fail has a cause, that every `product` failure of this run has a root cause, and that nothing looks like a credential. It writes the page and `publish.json`.
 3. Preview the page locally in the headless browser. A local copy needs `<!doctype html><meta charset="utf-8">` prepended, and a local static server so the evidence paths resolve. Check:
    - the Results tab;
    - one passed and one failed step on the Run tab;
@@ -223,22 +236,23 @@ Write what worked into the app notes so the next run starts with it. If all five
    Publish any further batches to the same `url` and `file_path` with the next `files` map. A batch can include `null` entries; they remove the earlier run's files. When `batches` is empty, publish the page alone.
 5. After every batch succeeded: `python <skill-dir>/scripts/finish.py <workdir> --mark-published`. The next publish then sends only new or changed files. Batches stay under 12 MB; one 42 MB publish failed with ECONNRESET.
 
-## 6. Report
+## 7. Report
 
 Lead with the verdict and the link. Then, in a few lines:
 - each AC: pass, fail or not complete;
 - every failure, with its cause and the one-line expected vs actual;
+- for each analysed issue: the root cause in a sentence with its confidence, the proposed fix (`file:line`), whether it was verified, and any fix choice that waits for the owner;
 - any `human` steps from the page, with what to check (there should be none of your own making);
 - what was not verified, and why;
 - the records the run created.
 
-For each `product` failure, offer to file a bug sub-task under the story (summary starting `Bug:`, with repro, expected, actual, the AC, the evidence link and where to start in the code). Then add it to `meta.knownIssues` and republish.
+For each `product` failure, offer to file a bug sub-task under the story (summary starting `Bug:`, with repro, expected, actual, the AC, the evidence link, the root cause and the proposed fix). Then add it to `meta.knownIssues` and republish.
 
 ## What makes the evidence trustworthy
 
 These principles shaped the page. Keep them when you adapt.
 
 - **Proof of doing, proof of seeing, a way to check yourself.** The action trail and the recording show the step was done. The checks and screenshots show what was seen. Links to the created records let the reader look for themselves.
-- **Strongest evidence first, everything reachable from the step.** On the Run tab, each step leads with its status and the expected-vs-actual table. Then come the proof screenshot and the step's recording side by side, then the key API call. The rest of the trail (actions, all API calls, data reads, console, records) is folded under the step, and it opens by itself when the step failed. The Evidence tab only regroups the same material for browsing.
+- **What the reader needs first, the rest one click away.** A reviewer reads a step in this order: did it hold, what went wrong, what was actually done, the proof, why, what to change. On the Run tab each step leads with its status, the summary and what went wrong; then "What the runner did" (the recorded actions beside the step's instruction, screenshots in place); then the checks (a passed step folds them into one line, a failed one shows only those that did not hold); then the proof screenshot with the step's recording, then the key API call. A failed step then shows its root cause and its proposed fix as two panels of their own, each in its own colour (red is only for what went wrong): the summaries and the Copy fix prompt button are visible, the trace, proof, patch and alternatives open on request. The rest of the trail (all API calls, data reads, console, records) is folded under the step and stays closed until the reader digs. The Evidence tab only regroups the same material for browsing.
 - **Honest labels.** `asserted`, `observed` and `manual` tell the reader how much weight a pass carries. `retried`, `blocked` and `cause` stop a flaky or environmental problem from posing as a product verdict, or the other way round.
 - **The reader's word wins.** Marks the user makes on the page override the automated ones, and a new automated run clears marks made against the old run.

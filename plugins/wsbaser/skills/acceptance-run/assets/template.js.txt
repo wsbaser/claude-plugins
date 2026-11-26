@@ -447,6 +447,12 @@ var FIX_FIRST = {
   known:
     "This matches a known issue. Fix it if it belongs to this ticket; if it does not, say so and stop before re-running.",
 };
+// When the run already traced the cause and proposed a fix, the next session starts from them.
+var FIX_WITH_RCA =
+  "The runner traced the root cause and proposed a fix above. Check the root cause against the code first (if it is not marked high confidence, reproduce it). If it holds, apply the proposed patch, or the option I choose when the fix needs the owner, adapting it to the current code. If the root cause does not hold, find the real one and say how it differs.";
+function rcKey(rc) {
+  return rc.summary || "";
+}
 function fixIds(ids) {
   // Steps blocked by these failures can only be checked again together with them.
   var out = ids.slice();
@@ -462,6 +468,7 @@ function fixPrompt(ids) {
     url = run.artifact || "",
     first = RS[ids[0]] || {},
     rerun = fixIds(ids),
+    rcaSeen = {},
     L = [];
   var what = first.issue ? '"' + first.issue + '"' : "in step" + (ids.length > 1 ? "s " : " ") + ids.join(", ");
   L.push(
@@ -493,8 +500,27 @@ function fixPrompt(ids) {
         L.push("- " + plain(c.what || "") + ': expected "' + c.expected + '", actual "' + c.actual + '"' + (c.how ? " (" + c.how + ")" : ""));
       });
     }
-    if (f.diagnosis) L.push("Runner's diagnosis: " + plain(f.diagnosis));
-    if (f.where) L.push("Start in: " + f.where);
+    var rc = f.rootCause, fx = f.fix;
+    if (f.diagnosis && !rc) L.push("Runner's diagnosis: " + plain(f.diagnosis));
+    if (f.where && !(rc && (rc.where || []).length)) L.push("Start in: " + f.where);
+    if (rc && !rcaSeen[rcKey(rc)]) {
+      rcaSeen[rcKey(rc)] = id;
+      L.push("Root cause (" + (rc.confidence || "?") + " confidence): " + plain(rc.summary || ""));
+      (rc.chain || []).forEach(function (c, i) { L.push("  " + (i + 1) + ". " + plain(c)); });
+      if (rc.origin) L.push("Origin: " + plain(rc.origin));
+      if (rc.neighbours) L.push("Same pattern elsewhere: " + plain(rc.neighbours));
+      if (rc.proof) L.push("Proof: " + plain(rc.proof));
+      if ((rc.where || []).length) L.push("Where: " + rc.where.join(", "));
+      if (fx) {
+        L.push("Proposed fix: " + (fx.summary ? plain(fx.summary) : "none (" + (fx.notProposed || "") + ")"));
+        if ((fx.options || []).length > 1)
+          fx.options.forEach(function (o) { L.push("  Option " + o.id + (o.id === fx.chosen ? " (recommended)" : "") + ": " + (o.label || "") + (o.why ? " (" + o.why + ")" : "")); });
+        if (fx.reason) L.push("Why this fix: " + plain(fx.reason));
+        if (fx.needsOwner) L.push("The fix choice needs the owner: " + (fx.needsOwnerReason || "") + ". Ask me which option before applying it.");
+        L.push(fx.verified ? "Verified: " + plain(fx.verified) : "The fix was not verified by running it.");
+        if (fx.diff) L.push("Patch:", "```diff", fx.diff.replace(/\n$/, ""), "```");
+      }
+    } else if (rc) L.push("Root cause: same as step " + rcaSeen[rcKey(rc)] + ".");
     var calls = (r.http || []).filter(function (x) { return x.key || (x.status >= 400 && x.ok !== true); });
     calls.forEach(function (x) { L.push("API: " + x.method + " " + x.url + " -> " + x.status + (x.res ? " " + String(x.res).slice(0, 300) : "")); });
     (r.console || []).filter(function (c) { return c.level === "error"; }).slice(0, 5).forEach(function (c) { L.push("Console error: " + c.text); });
@@ -513,7 +539,8 @@ function fixPrompt(ids) {
   if (vals.length) L.push("Test data from the run: " + vals.map(function (k) { return k + "=" + R.values[k]; }).join(", "));
   (M.knownIssues || []).forEach(function (k) { L.push("Known issue: " + k); });
   L.push("", "## What to do");
-  L.push("1. " + (FIX_FIRST[first.cause] || FIX_FIRST.product));
+  var firstRc = (first.failure || {}).rootCause;
+  L.push("1. " + (firstRc && (first.failure.fix || {}).summary ? FIX_WITH_RCA : FIX_FIRST[first.cause] || FIX_FIRST.product));
   L.push("2. Make the fix on the branch the run tested (Build lines above). Keep it to this failure. Add or update a test where the repo already tests this code, then build.");
   L.push(
     "3. Re-test with /wsbaser:acceptance-verify " + (url || "<the page link>") + " scope: only steps " + rerun.join(", ") +
@@ -521,6 +548,105 @@ function fixPrompt(ids) {
   );
   L.push("4. Report the root cause, the fix (files changed) and the new result of each re-run step, with the page link. Do not commit or push unless I ask.");
   return L.join("\n");
+}
+// The runner's root-cause analysis and proposed fix (results/rca.json, merged onto the failure).
+// Run tab: three panels with their own colour, so the eye finds each at a glance:
+// what went wrong (red), why (neutral), what to change (blue). Results tab: rows of the same list.
+var PATH_RE = /(^|[\s(“"'])((?:[\w.@-]+\/)*[\w.@-]+\.(?:razor|cs|cshtml|ts|tsx|js|jsx|py|json|sql|scss|css|html|ya?ml|xml|md)(?::\d+(?:-\d+)?(?:,\d+)*)?)/g;
+function codify(html) {
+  // Paths and file:line references in prose read as code, so they stand out from the sentence.
+  return String(html).split(/(<[^>]+>)/).map(function (part, i, all) {
+    if (part.charAt(0) === "<") return part;
+    var inCode = /<code[^>]*>$/i.test(all[i - 1] || "");
+    return inCode ? part : part.replace(PATH_RE, "$1<code>$2</code>");
+  }).join("");
+}
+function rx(t) { return codify(fill(t || "")); }
+function pathHtml(p) {
+  // Folder dimmed, file name and line in full colour; lines break only after a slash.
+  var i = String(p).lastIndexOf("/");
+  return '<code class="path">' + (i >= 0 ? '<span class="dir">' + esc(p.slice(0, i + 1)).replace(/\//g, "/<wbr>") + "</span>" : "") + esc(p.slice(i + 1)) + "</code>";
+}
+function rcaRows(f) {
+  // Results tab: extra rows for the Expected / Actual list.
+  var rc = f.rootCause, fx = f.fix, h = "";
+  if (rc) h += '<dt class="k-rc">Root cause</dt><dd class="v-text">' + rx(rc.summary) + confChip(rc.confidence) + "</dd>";
+  if (fx) h += '<dt class="k-fix">Fix</dt><dd class="v-text">' + (fx.summary ? rx(fx.summary) : '<span class="cap">None proposed: ' + esc(fx.notProposed || "") + "</span>") + ownerChip(fx) + "</dd>";
+  return h;
+}
+function factRows(rows) {
+  rows = rows.filter(function (r) { return r[1]; });
+  return rows.length ? '<dl class="facts">' + rows.map(function (r) { return "<dt>" + esc(r[0]) + "</dt><dd>" + r[1] + "</dd>"; }).join("") + "</dl>" : "";
+}
+function rcaHtml(f, fixButton) {
+  var rc = f.rootCause, fx = f.fix, h = "";
+  if (!rc && !fx) return "";
+  if (rc) {
+    var chain = rc.chain || [];
+    h += '<section class="panel rc-panel" aria-label="Root cause"><header class="panel-h"><h4>Root cause</h4>' + confChip(rc.confidence) + "</header>";
+    h += '<p class="panel-lead">' + rx(rc.summary) + "</p>";
+    // The summary answers "why"; the trace and the proof are for the reader who wants to check it.
+    var more = "";
+    if (chain.length)
+      more += '<div class="trace"><p class="trace-h">Symptom to source</p><ol>' + chain.map(function (c, i) {
+        var cls = i === 0 ? "tr-sym" : i === chain.length - 1 ? "tr-src" : "";
+        return '<li class="' + cls + '">' + rx(c) + "</li>";
+      }).join("") + "</ol></div>";
+    more += factRows([
+      ["Origin", rc.origin ? rx(rc.origin) : ""],
+      ["Elsewhere", rc.neighbours ? rx(rc.neighbours) : ""],
+      ["Proof", rc.proof ? rx(rc.proof) : ""],
+      ["Code", (rc.where || []).map(pathHtml).join("<br>")],
+    ]);
+    if (more)
+      h += '<details class="panel-more"><summary>How it was traced' + (chain.length ? " (" + chain.length + " steps)" : "") +
+        ", proof and code</summary>" + more + "</details>";
+    h += "</section>";
+  }
+  if (fx) {
+    var alts = (fx.options || []).filter(function (o) { return o.id !== fx.chosen; }),
+      chosen = (fx.options || []).filter(function (o) { return o.id === fx.chosen; })[0];
+    h += '<section class="panel fix-panel" aria-label="Proposed fix"><header class="panel-h"><h4>Proposed fix</h4>' + ownerChip(fx) + "</header>";
+    h += fx.summary ? '<p class="panel-lead">' + rx(fx.summary) + "</p>" : '<p class="panel-lead">No fix proposed. ' + esc(fx.notProposed || "") + "</p>";
+    if (fx.needsOwner) h += factRows([["Your call", esc(fx.needsOwnerReason || "")]]);
+    if (fixButton) h += '<div class="panel-act">' + fixButton + '<span class="cap">Hands the cause, the patch and the re-test to a Claude Code session.</span></div>';
+    var fmore = fx.diff ? '<pre class="diff" aria-label="Patch">' + diffHtml(fx.diff) + "</pre>" : "";
+    fmore += factRows([
+      ["Why this", (chosen ? "<b>" + esc(chosen.label || "") + ".</b> " : "") + (fx.reason ? rx(fx.reason) : "")],
+      ["Verified", fx.summary ? (fx.verified ? rx(fx.verified) : '<span class="cap">Not verified by running it.</span>') : ""],
+      ["Instead of", alts.map(function (o) { return esc(o.label || o.id) + (o.why ? '<span class="cap"> · ' + esc(o.why) + "</span>" : ""); }).join("<br>")],
+    ]);
+    if (fmore) {
+      var ch = diffCount(fx.diff);
+      h += '<details class="panel-more"><summary>' + (fx.diff ? "Patch" + (ch ? " (" + ch + ")" : "") + ", " : "") + "why this fix" + (alts.length ? ", alternatives" : "") + "</summary>" + fmore + "</details>";
+    }
+    h += "</section>";
+  }
+  return h;
+}
+function diffCount(d) {
+  var add = 0, del = 0;
+  String(d || "").split(/\r?\n/).forEach(function (l) { if (/^\+(?!\+\+)/.test(l)) add++; else if (/^-(?!--)/.test(l)) del++; });
+  return add || del ? "−" + del + " +" + add + " lines" : "";
+}
+function confChip(c) {
+  return c ? ' <span class="conf ' + esc(c) + '">' + esc(c) + " confidence</span>" : "";
+}
+function ownerChip(fx) {
+  return fx && fx.needsOwner ? ' <span class="status blocked">needs your choice</span>' : "";
+}
+function diffHtml(d) {
+  // Drop the indentation every body line shares, so the change sits at the left edge, not 40 columns in.
+  var lines = String(d).replace(/\n$/, "").split("\n"),
+    body = lines.filter(function (l) { return /^[ +-]/.test(l) && !/^(\+\+\+|---)/.test(l) && l.slice(1).trim(); }),
+    cut = body.length ? Math.min.apply(null, body.map(function (l) { return l.slice(1).match(/^\s*/)[0].length; })) : 0;
+  return lines.map(function (l) {
+    var head = /^(\+\+\+|---|diff |index |# repo:)/.test(l),
+      c = head ? "file" : /^\+/.test(l) ? "add" : /^-/.test(l) ? "del" : /^@@/.test(l) ? "hunk" : "";
+    if (!head && /^[ +-]/.test(l)) l = l.charAt(0) + " " + l.slice(1 + cut);
+    if (head) l = l.replace(/^(\+\+\+|---) [ab]\//, "$1 ");
+    return '<span class="' + (c || "ctx") + '">' + (esc(l) || " ") + "</span>";
+  }).join("");
 }
 function fixBtn(ids) {
   return '<button class="vbtn fix" data-fix="' + esc(ids.join(",")) + '" title="Copies a prompt for a Claude Code session: fix this, re-run the steps, update this page">Copy fix prompt</button>';
@@ -765,6 +891,70 @@ function recsHtml(recs) {
     "</ul>"
   );
 }
+// "What the runner did": the step as it was actually performed, in plain sentences, with the
+// screenshots and the requests that changed data placed where they happened. The reader sees the
+// actions before the verdict on them. Without an action log, it is rebuilt from the evidence and says so.
+var VERB = { click: "Clicked", type: "Typed", choose: "Chose", press: "Pressed", open: "Opened", request: "Sent", note: "" };
+function actSentence(a) {
+  var v = a["do"] || "", tgt = esc(a.target || ""), val = a.value != null && a.value !== "" ? "<code>" + esc(a.value) + "</code>" : "";
+  if (v === "type") return "Typed " + (val || "nothing") + " into " + tgt;
+  if (v === "choose") return "Chose " + val + " in " + tgt;
+  if (v === "open") return "Opened " + "<code>" + tgt + "</code>";
+  if (v === "request") return "Sent " + "<code>" + tgt + "</code>";
+  if (v === "note") return tgt;
+  return (VERB[v] || esc(v.charAt(0).toUpperCase() + v.slice(1))) + " " + tgt + (val ? " " + val : "");
+}
+function secsFrom(start, at) {
+  var a = Date.parse(start), b = Date.parse(at);
+  return isNaN(a) || isNaN(b) ? null : Math.max(0, (b - a) / 1000);
+}
+function didHtml(s, r, shots) {
+  if (r.status === "manual" || r.status === "skip") return "";
+  var acts = r.actions || [],
+    rows = [],
+    set = "step:" + s.id;
+  acts.forEach(function (a) { rows.push({ t: a.t, html: actSentence(a) + (a.note ? ' <span class="cap">' + esc(a.note) + "</span>" : ""), kind: a["do"] === "note" ? "note" : "act" }); });
+  shots.forEach(function (sh, i) {
+    rows.push({ t: secsFrom(r.started, sh.at), kind: "shot",
+      html: '<button class="did-shot" data-set="' + esc(set) + '" data-i="' + i + '">Screenshot</button> ' + esc(sh.cap || "") });
+  });
+  // Without an action log, the requests that changed data are the best record of what was submitted.
+  if (!acts.length)
+    (r.http || []).filter(function (x) { return x.method !== "GET"; }).forEach(function (x) {
+      rows.push({ t: null, kind: "req", html: "Sent <code>" + esc(x.method + " " + x.url) + '</code> <span class="hs ' + (x.ok !== false && x.status < 400 ? "ok" : "bad") + '">' + esc(x.status) + "</span>" });
+    });
+  if (!rows.length) return "";
+  rows.sort(function (a, b) { return (a.t == null ? 1e9 : a.t) - (b.t == null ? 1e9 : b.t); });
+  var clip = hasClip(r);
+  var li = function (x) {
+    var t = x.t == null ? '<span class="did-t"></span>'
+      : clip ? '<button class="did-t" data-clip="' + esc(s.id) + '" data-at="' + x.t + '" title="Play from here">' + fmtT(x.t) + "</button>"
+      : '<span class="did-t">' + fmtT(x.t) + "</span>";
+    return '<li class="dk-' + x.kind + '">' + t + "<span>" + x.html + "</span></li>";
+  };
+  var FIRST = 6,
+    head = rows.slice(0, FIRST).map(li).join(""),
+    rest = rows.slice(FIRST);
+  return (
+    '<section class="did" aria-label="What the runner did"><h4>What the runner did' +
+    (acts.length ? "" : ' <span class="cap">no click-by-click log for this run; rebuilt from its screenshots and requests</span>') +
+    '</h4>' + (s.d ? '<p class="did-asked"><span>Asked</span><span>' + fill(s.d) + "</span></p>" : "") + '<ol class="did-list">' + head + "</ol>" +
+    (rest.length ? '<details class="did-more"><summary>Show ' + rest.length + " more</summary><ol class=\"did-list\">" + rest.map(li).join("") + "</ol></details>" : "") +
+    "</section>"
+  );
+}
+// Checks: a failed step shows the checks that did not hold and folds the rest; a passed step folds them
+// behind one line, since its screenshot is the first thing the reader looks at.
+function checksBlock(r) {
+  var c = r.checks || [];
+  if (!c.length) return "";
+  var bad = c.filter(function (x) { return !x.ok; }),
+    good = c.filter(function (x) { return x.ok; }),
+    corr = c.filter(function (x) { return x.pageSaid != null; }).length;
+  var label = good.length + " check" + (good.length === 1 ? "" : "s") + " held" + (corr ? " · " + corr + " expectation" + (corr === 1 ? "" : "s") + " corrected" : "");
+  if (!bad.length) return '<details class="chk-fold"><summary><span class="ok">✓</span> ' + (good.length === c.length ? "All " : "") + label + "</summary>" + checksHtml(c) + "</details>";
+  return checksHtml(bad) + (good.length ? '<details class="chk-fold"><summary><span class="ok">✓</span> ' + label + "</summary>" + checksHtml(good) + "</details>" : "");
+}
 function trailHtml(id, r) {
   var acts = r.actions || [],
     http = r.http || [],
@@ -775,42 +965,6 @@ function trailHtml(id, r) {
   var errs = (con || []).filter(function (c) {
     return c.level === "error";
   }).length;
-  if (acts.length)
-    parts.push(
-      '<div><h4>What was done</h4><ol class="acts">' +
-        acts
-          .map(function (a) {
-            var t =
-              a.t != null && hasClip(r)
-                ? '<button class="t mono" data-clip="' + esc(id) + '" data-at="' + a.t + '" title="Play from here">' + fmtT(a.t) + "</button>"
-                : a.t != null && r.video && videos[r.video.id]
-                ? '<button class="t mono" data-vid="' +
-                  esc(r.video.id) +
-                  '" data-at="' +
-                  a.t +
-                  '" title="Play from here">' +
-                  fmtT(a.t) +
-                  "</button>"
-                : '<span class="t mono">' +
-                  (a.t != null ? fmtT(a.t) : "") +
-                  "</span>";
-            return (
-              "<li>" +
-              t +
-              '<span class="verb">' +
-              esc(a["do"] || "") +
-              "</span><span>" +
-              esc(a.target || "") +
-              (a.value != null && a.value !== ""
-                ? " = <code>" + esc(a.value) + "</code>"
-                : "") +
-              (a.note ? ' <span class="cap">' + esc(a.note) + "</span>" : "") +
-              "</span></li>"
-            );
-          })
-          .join("") +
-        "</ol></div>"
-    );
   if (http.length)
     parts.push("<div><h4>API calls</h4>" + httpHtml(http) + "</div>");
   tables.forEach(function (t) {
@@ -847,13 +1001,9 @@ function trailHtml(id, r) {
         fill(r.notes) +
         "</p></div>"
     );
-  var open = r.status === "fail" || r.status === "blocked";
+  // Closed by default: the actions are already above, and the reader opens this only to dig.
   return (
-    '<details class="trail"' +
-    (open ? " open" : "") +
-    '><summary>Full trail <span class="cap">' +
-    acts.length +
-    " actions · " +
+    '<details class="trail"><summary>Full trail <span class="cap">' +
     http.length +
     " API calls · " +
     (con == null ? "console not captured" : errs + " console errors") +
@@ -927,43 +1077,42 @@ function evHtml(s) {
       esc(state.res[s.id]) +
       "</b>. Your mark counts for the verdict.</p>";
   if (r.summary) h += '<p class="ev-sum">' + fill(r.summary) + "</p>";
+  var rcaPanels = "";
   if (r.failure) {
     var f = r.failure;
     // The checks table below already shows a failing check's expected and actual; say them once.
     var shown = (r.checks || []).some(function (c) {
       return !c.ok && c.expected === f.expected && c.actual === f.actual;
     });
-    if (shown) f = { diagnosis: f.diagnosis, where: f.where };
+    var proven = !!(f.rootCause || f.fix);
+    var btn = st === "fail"
+      ? fixBtn(
+          r.issue
+            ? steps.filter(function (x) { return RS[x.id] && RS[x.id].status === "fail" && RS[x.id].issue === r.issue; }).map(function (x) { return x.id; })
+            : [s.id]
+        )
+      : "";
+    // Root cause and fix get their own panels after the evidence; the Copy fix prompt button goes with the fix.
+    if (proven) rcaPanels = rcaHtml(f, f.fix ? btn : "");
+    var rows = [];
+    if (!shown && f.expected != null) rows.push(["Expected", "<code>" + esc(f.expected) + "</code>", "k-exp"]);
+    if (!shown && f.actual != null) rows.push(["Actual", "<code>" + esc(f.actual) + "</code>", st === "fail" ? "k-act" : "k-exp"]);
+    // A proven root cause replaces the runner's first look.
+    if (!f.rootCause && f.diagnosis) rows.push([st === "fail" ? "First look" : "Why", rx(f.diagnosis), ""]);
+    if (!f.rootCause && f.where) rows.push(["Start in", pathHtml(f.where), ""]);
     h +=
-      '<div class="ev-fail"><b>' +
-      (st === "blocked"
-        ? "Why it is blocked"
-        : st === "manual"
-        ? "What to check yourself"
-        : "What went wrong") +
-      "</b>" +
-      (f.expected != null
-        ? "<span>Expected: <code>" + esc(f.expected) + "</code></span>"
+      '<div class="ev-fail ' + esc(st) + '"><h4>' +
+      (st === "blocked" ? "Why it is blocked" : st === "manual" ? "What to check yourself" : "What went wrong") +
+      "</h4>" +
+      (rows.length
+        ? '<dl class="facts">' + rows.map(function (x) { return '<dt class="' + x[2] + '">' + esc(x[0]) + "</dt><dd>" + x[1] + "</dd>"; }).join("") + "</dl>"
         : "") +
-      (f.actual != null
-        ? "<span>Actual: <code>" + esc(f.actual) + "</code></span>"
-        : "") +
-      (f.diagnosis ? "<span>" + fill(f.diagnosis) + "</span>" : "") +
-      (f.where
-        ? '<span class="cap">Start in <code>' + esc(f.where) + "</code></span>"
-        : "") +
-      (st === "fail"
-        ? "<span>" +
-          fixBtn(
-            r.issue
-              ? steps.filter(function (x) { return RS[x.id] && RS[x.id].status === "fail" && RS[x.id].issue === r.issue; }).map(function (x) { return x.id; })
-              : [s.id]
-          ) +
-          "</span>"
-        : "") +
+      (proven ? '<p class="cap">Root cause and proposed fix below the evidence.</p>' : "") +
+      (btn && !(proven && f.fix) ? '<div class="panel-act">' + btn + "</div>" : "") +
       "</div>";
   }
-  if ((r.checks || []).length) h += checksHtml(r.checks);
+  h += didHtml(s, r, list);
+  h += checksBlock(r);
   if (list.length || hasClip(r))
     h +=
       '<div class="shots">' +
@@ -982,7 +1131,7 @@ function evHtml(s) {
   (r.tables || []).forEach(function (t) {
     if (t.key) h += tableHtml(t);
   });
-  return h + trailHtml(s.id, r) + "</div>";
+  return h + rcaPanels + trailHtml(s.id, r) + "</div>";
 }
 
 // Results tab: the verdict first, then what needs the viewer, then how much to trust it.
@@ -1071,12 +1220,13 @@ function attItem(s, ids) {
     "<p>" +
     text +
     "</p>" +
-    (ex != null || ac != null
-      ? '<dl class="xa"><dt>Expected</dt><dd>' +
-        esc(ex == null ? "" : ex) +
-        '</dd><dt>Actual</dt><dd class="no">' +
-        esc(ac == null ? "" : ac) +
-        "</dd></dl>"
+    (ex != null || ac != null || (e === "fail" && (f.rootCause || f.fix))
+      ? '<dl class="xa">' +
+        (ex != null ? '<dt class="k-exp">Expected</dt><dd>' + esc(ex) + "</dd>" : "") +
+        // Only a failure is shown in red; "not checked" on a manual step is a to-do, not a defect.
+        (ac != null ? '<dt class="' + (e === "fail" ? "k-act" : "k-exp") + '">Actual</dt><dd' + (e === "fail" ? ' class="no"' : "") + ">" + esc(ac) + "</dd>" : "") +
+        (e === "fail" ? rcaRows(f) : "") +
+        "</dl>"
       : "") +
     (e === "fail" && RS[s.id] ? '<p class="fix-row">' + fixBtn(ids || [s.id]) + "</p>" : "") +
     "</div></div>"
@@ -1916,7 +2066,7 @@ function lbKey(e) {
   else if (k === "1") zoomAt(1 / LB.s);
 }
 document.addEventListener("click", function (e) {
-  var th = e.target.closest(".thumb[data-set]");
+  var th = e.target.closest(".thumb[data-set], .did-shot[data-set]");
   if (th) {
     e.preventDefault();
     openShots(SETS[th.getAttribute("data-set")], +th.getAttribute("data-i"));

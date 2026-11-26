@@ -19,7 +19,7 @@ The orchestrator fills in the angle brackets. Send one phase at a time and wait 
 > For each step of the phase, in order:
 > 1. Make sure `window.__av` exists. If not, load `<workdir>/capture.js` with `evaluate_script`'s `sourcePath`, then `<workdir>/patches/*.js`. For a full page load use `navigate_page` with `initScript` = `(<capture.js text>)()` plus the patches.
 > 2. `screencast_start` to `evidence/<run id>/<id>.mp4`, then `__av.begin("<id>")`.
-> 3. Do the step. One `__av.check(...)` per Expect clause; for answer-sheet items pass `ac` from `key.colAc`. Proof screenshot to `evidence/<run id>/<id>-1.webp` with the element outlined. Console errors into the draft.
+> 3. Do the step. The helper records your clicks, typing and choices as the step's actions; add anything it can't see with `__av.did("...")` (a workaround, a reload, a database read). One `__av.check(...)` per Expect clause; for answer-sheet items pass `ac` from `key.colAc`. Proof screenshot to `evidence/<run id>/<id>-1.webp` with the element outlined. Console errors into the draft.
 > 4. `__av.end()` with `filePath` = `<workdir>/results/raw/<id>.json`, then `screencast_stop`. Never open another tab while recording.
 > 5. Write `results/drafts/<id>.json` with only what a script can't know (summary, cause, failure, issue, captions, actions, records, values, console), then run `python <skill-dir>/scripts/step.py <workdir> <run id> <id> --key N`. Fix what it prints under `needs:`.
 >
@@ -29,7 +29,7 @@ The orchestrator fills in the angle brackets. Send one phase at a time and wait 
 >
 > On a step that does not hold:
 > - look once more;
-> - if it still fails, record the failure with its cause (`product`, `known`, `run` or `env`);
+> - if it still fails, record the failure with its cause (`product`, `known`, `run` or `env`), and for `product` a first-look `diagnosis` and `where` from one quick read of the code. Don't chase the root cause or change product code: the orchestrator analyses every failure after the last phase, and your evidence (bodies, console, rows) is what it starts from, so capture it fully;
 > - if a later step needs what the failed step should have made, produce it another way (API with `__av.api`, another screen, a fresh record) and continue; `blocked` only with `needs` naming the failed step, when no other way exists.
 > - a control, popup or request that resists is yours to solve: work down "When the app resists" in SKILL.md (accessibility snapshot, DOM + `__av.pick`, the repo's E2E tests for that component, the component source). Never return a step undone with "needs a manual check"; never substitute existing data for the run's own records.
 >

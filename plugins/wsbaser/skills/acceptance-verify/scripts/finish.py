@@ -11,6 +11,7 @@ only new or changed files and never removes the same file twice.
 Reads   <workdir>/run-data.json            (from extract.py)
         <workdir>/results/run.json         (run-level facts, videos)
         <workdir>/results/steps/<id>.json  (one file per step)
+        <workdir>/results/rca.json         (root cause and proposed fix per failed issue; optional while in progress)
 Writes  <workdir>/run-data.final.json
         <workdir>/<ticket>-acceptance.html
         <workdir>/publish.json             (file_path, root and the files batches for the Artifact tool)
@@ -76,6 +77,53 @@ def tally(results):
     return c
 
 
+def attach_rca(wd, steps, new_steps, in_progress):
+    """Copy each root cause and proposed fix from results/rca.json onto the failure of every step it names.
+    A final build refuses a product failure of this run that has none (references/root-cause.md)."""
+    f = wd / "results" / "rca.json"
+    entries = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+    ok = True
+    if not isinstance(entries, list):
+        print("error: results/rca.json must be a list of entries")
+        return False
+    for i, e in enumerate(entries):
+        where = f"rca.json entry {i + 1}" + (f" ({e.get('issue')})" if e.get("issue") else "")
+        ids = set(e.get("steps") or [])
+        if e.get("issue"):
+            hit = {sid for sid, r in steps.items() if r.get("issue") == e["issue"]}
+            if not hit:
+                print(f"error: {where}: no step has issue '{e['issue']}'")
+                ok = False
+            ids |= hit
+        if not ids:
+            print(f"error: {where}: names no steps (give 'issue' or 'steps')")
+            ok = False
+        for sid in sorted(ids):
+            r = steps.get(sid)
+            if r is None:
+                print(f"error: {where}: no result for step {sid}")
+                ok = False
+                continue
+            if r.get("status") != "fail":
+                print(f"error: {where}: step {sid} did not fail")
+                ok = False
+                continue
+            fl = r.setdefault("failure", {})
+            fl["rootCause"] = e.get("rootCause")
+            fl["fix"] = e.get("fix")
+            if not fl.get("where") and (e.get("rootCause") or {}).get("where"):
+                fl["where"] = e["rootCause"]["where"][0]
+    if not in_progress:
+        missing = [sid for sid, r in new_steps.items()
+                   if r.get("status") == "fail" and r.get("cause") == "product"
+                   and not (steps.get(sid, {}).get("failure") or {}).get("rootCause")]
+        if missing:
+            print("error: product failures without a root cause in results/rca.json: " + ", ".join(missing)
+                  + " (SKILL.md section 5, references/root-cause.md)")
+            ok = False
+    return ok
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[2] == "--mark-published":
         return mark_published(Path(sys.argv[1]).resolve())
@@ -98,6 +146,8 @@ def main():
     steps.update(new_steps)
     order = {s["id"]: i for i, s in enumerate(data["steps"])}
     steps = dict(sorted(steps.items(), key=lambda kv: order.get(kv[0], 1e9)))
+    if not attach_rca(wd, steps, new_steps, run.get("inProgress")):
+        sys.exit(1)
 
     values = dict(prev.get("values") or {}) if partial else {}
     for r in steps.values():

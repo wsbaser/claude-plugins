@@ -157,7 +157,70 @@
     tickTimer = setInterval(draw, 100);
   };
 
+  // What the runner did, in the reader's words: every click, typed value, choice, key, page change and API call
+  // while a step is open. The page shows it as "What the runner did", so the reader sees the actions, not only the result.
+  const label = (el) => {
+    if (!el || el === document.body) return "";
+    const aria = el.getAttribute && (el.getAttribute("aria-label") || el.getAttribute("title"));
+    if (aria) return norm(aria).slice(0, 60);
+    if (el.labels && el.labels[0]) return norm(el.labels[0].innerText).slice(0, 60);
+    const by = el.getAttribute && el.getAttribute("aria-labelledby");
+    if (by) { const l = document.getElementById(by.split(" ")[0]); if (l) return norm(l.innerText).slice(0, 60); }
+    if (el.placeholder) return norm(el.placeholder).slice(0, 60);
+    // A field's label is usually the nearest label-like text in the same wrapper.
+    const box = el.closest && el.closest("[class*='input'],[class*='field'],label,td,th,li");
+    const lab = box && box.querySelector("label,[class*='label']");
+    if (lab && lab !== el && norm(lab.innerText)) return norm(lab.innerText).slice(0, 60);
+    return norm(el.innerText || el.value || el.name || el.id || el.tagName.toLowerCase()).slice(0, 60);
+  };
+  const kind = (el) => {
+    const r = (el.getAttribute && el.getAttribute("role")) || "";
+    if (el.tagName === "BUTTON" || r === "button") return "button";
+    if (el.tagName === "A" || r === "link") return "link";
+    if (r === "tab") return "tab";
+    if (r === "option" || /list-item|listbox-item/.test(el.className || "")) return "option";
+    if (r === "checkbox" || el.type === "checkbox") return "checkbox";
+    if (r === "menuitem") return "menu item";
+    return "";
+  };
+  let quiet = 0;
+  const act = (a) => {
+    const s = store.get();
+    if (!s || !s.id || quiet) return;
+    a.t = s.t0 ? Math.round((Date.now() - s.t0) / 100) / 10 : null;
+    const list = (s.actions = s.actions || []), last = list[list.length - 1];
+    // A field typed into twice in a row keeps only the final value.
+    if (last && last.do === a.do && last.target === a.target && (a.do === "type" || a.do === "open")) list.pop();
+    list.push(a);
+    store.set(s);
+  };
+  const isSecretField = (el) => el.type === "password" || SECRET.test(el.name || "") || SECRET.test(el.id || "");
+  document.addEventListener("click", (e) => {
+    // Clicks inside pick() are silenced (quiet); pick() logs the choice itself.
+    const el = e.target && e.target.closest && e.target.closest("button,a,[role=button],[role=tab],[role=option],[role=menuitem],[role=checkbox],input[type=checkbox],input[type=radio],.input-select__list-item,.dxbl-listbox-item,summary,label");
+    if (!el) return;
+    const k = kind(el);
+    act({ do: "click", target: (k ? k + " " : "") + '"' + label(el) + '"' });
+  }, true);
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || /^(checkbox|radio)$/.test(el.type)) return;
+    const v = el.tagName === "SELECT" ? norm((el.selectedOptions[0] || {}).text) : el.value;
+    act({ do: el.tagName === "SELECT" ? "choose" : "type", target: '"' + label(el) + '"', value: isSecretField(el) ? "[hidden]" : String(v).slice(0, 120) });
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (/^(Enter|Escape|Tab)$/.test(e.key) && e.isTrusted) act({ do: "press", target: e.key + (e.target && e.target !== document.body ? ' in "' + label(e.target) + '"' : "") });
+  }, true);
+  const route = () => act({ do: "open", target: location.pathname.replace(/\/+$/, "") + location.search });
+  for (const m of ["pushState", "replaceState"]) {
+    const o = history[m];
+    history[m] = function () { const r = o.apply(this, arguments); setTimeout(route, 0); return r; };
+  }
+  window.addEventListener("popstate", route);
+
   window.__av = {
+    // Add an action the recorder can't see, in plain words: __av.did("Applied workaround razor-param-fix").
+    did: (text, target) => act({ do: "note", target: String(text) + (target ? " " + target : "") }),
     // API calls since the last take(); call it right after the action you want the evidence for.
     take: (o) => (o && o.keep ? log.slice() : log.splice(0, log.length)),
     // An API request as the logged-in user: same Authorization header as the app's last request.
@@ -165,6 +228,7 @@
     // Returns { status, ms, body } and logs the call like any other; the header itself never leaves the page.
     api: async (method, path, body) => {
       if (!auth) return { status: 0, error: "no app request seen yet: open any screen that loads data, then retry" };
+      act({ do: "request", target: (method || "GET").toUpperCase() + " " + String(path).replace(location.origin, "") });
       const headers = { Authorization: auth, Accept: "application/json" };
       if (body !== undefined) headers["Content-Type"] = "application/json";
       const t0 = performance.now();
@@ -195,6 +259,8 @@
         input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: v.slice(-1) || " " }));
       };
       const deadline = Date.now() + (opts.timeout || 15000);
+      quiet++;
+      try {
       while (Date.now() < deadline) {
         typeIn(opts.search || text);
         for (let i = 0; i < 15; i++) {
@@ -205,12 +271,16 @@
             for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"])
               o.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
             await new Promise((r) => setTimeout(r, 300));
+            quiet--;
+            act({ do: "choose", target: '"' + label(input) + '"', value: norm(o.innerText || o.textContent) });
+            quiet++;
             return { picked: norm(o.innerText || o.textContent), value: input.value };
           }
         }
         typeIn("");
         await new Promise((r) => setTimeout(r, 300));
       }
+      } finally { quiet--; }
       return { error: "no option with text " + JSON.stringify(text) + " appeared; check the option selector with text()" };
     },
     // Drop a check recorded by mistake (index from the list check() built, 0-based).
@@ -275,7 +345,7 @@
       const s = store.get() || {};
       const ended = window.__av.tickStop();
       store.set(null);
-      return { id: s.id, started: s.started, ended: new Date(ended).toISOString(), ms: s.t0 ? ended - s.t0 : null, checks: s.checks || [], calls: log.splice(0, log.length) };
+      return { id: s.id, started: s.started, ended: new Date(ended).toISOString(), ms: s.t0 ? ended - s.t0 : null, checks: s.checks || [], actions: s.actions || [], calls: log.splice(0, log.length) };
     },
     // Outline the element that proves the step before the proof screenshot; clear it afterwards.
     outline: (selector, text) => {

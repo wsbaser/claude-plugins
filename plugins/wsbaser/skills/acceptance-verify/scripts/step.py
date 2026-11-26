@@ -100,6 +100,9 @@ def main():
     if calls:
         r["http"] = entries(calls, wd, run_id, sid, nums(a, "--key"), nums(a, "--ok"))
 
+    # What the runner did: the helper's recorded actions, unless the draft gives its own list.
+    if raw.get("actions"):
+        r["actions"] = raw["actions"]
     for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds"):
         if k in draft:
             r[k] = draft[k]
@@ -111,6 +114,9 @@ def main():
           + (", clip" if "video" in r else "") + (f", acs {r['acs']}" if "acs" in r else "") + ")")
     if r["status"] in ("fail", "blocked", "manual") and not (r.get("summary") or r.get("failure")):
         print(f"  needs: summary in results/drafts/{sid}.json")
+    if r["status"] in ("pass", "fail") and not r.get("actions"):
+        print(f"  needs: actions: no action was recorded. Install the helper before the step (it logs clicks, typing and "
+              f"choices) or list them in results/drafts/{sid}.json; the reader has to see what was done, not only the result")
     if r["status"] == "fail" and not r.get("cause"):
         print(f"  needs: cause (product, known, run, env) in results/drafts/{sid}.json")
     if step.get("known") and r["status"] == "fail" and r.get("cause") != "known":

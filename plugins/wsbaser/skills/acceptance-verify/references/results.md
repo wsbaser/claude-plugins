@@ -62,7 +62,7 @@
 | `needs` | Required on `blocked`: the id of the earlier step whose failure makes this one impossible. |
 | `summary` | One sentence of what was seen, plain language; required on fail, blocked and manual. |
 | `checks` | `actual` is exactly what the app showed. A `pass` cannot contain a check with `ok: false`. A check whose expectation was corrected during the run carries `pageSaid` (the page's original text) and `why` (the evidence for the correction); `expected` is then the corrected value. |
-| `failure` | Expected/actual for the headline (left out on screen when a failing check already shows the same pair), `diagnosis`, `where` (`file:line`). On blocked/manual it says why / what to check. |
+| `failure` | Expected/actual for the headline (left out on screen when a failing check already shows the same pair), `diagnosis` (the runner's first look), `where` (`file:line`). On blocked/manual it says why / what to check. `rootCause` and `fix` are added by `finish.py` from `results/rca.json` (`references/root-cause.md`); don't write them into step files. |
 | `shots` | First entry is the proof and is shown large. `kind`: `proof`, `context`, `detail`, `before`, `after`, `failure`. |
 | `video` | The step's own recording: `src` and `dur` in seconds (end clock − start clock). Leave it out when the step has no UI to record. |
 | `http` | `ok` overrides the colour for an expected error status. `key: true` shows the call outside the folded trail. |
@@ -75,6 +75,10 @@
 | `workarounds` | Names of the environment patches that changed this step's requests. |
 
 `run.json` may also carry `"inProgress": true` (a progress publish after a phase: the verdict reads "Run in progress", and steps without a result are not flagged) and `"workarounds": [{ "name": "journal-date", "what": "fills the journal date the deployed frontend leaves out" }]`.
+
+## results/rca.json
+
+The root-cause analysis and proposed fix per failed issue, written after the last phase. Format and rules: `references/root-cause.md`.
 
 ## What step.py reads
 

@@ -195,6 +195,24 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
                 errors.append(f"{where}: acs names '{a}', which the step does not cover")
             if v not in ("pass", "fail", "skip"):
                 errors.append(f"{where}: acs.{a} must be pass, fail or skip")
+        rc, fx = (r.get("failure") or {}).get("rootCause"), (r.get("failure") or {}).get("fix")
+        if rc is not None:
+            if not (rc.get("summary") or "").strip():
+                errors.append(f"{where}: rootCause needs a summary naming the defect and why it happens")
+            if rc.get("confidence") not in ("high", "medium", "low"):
+                errors.append(f"{where}: rootCause.confidence must be high, medium or low")
+            if not (rc.get("proof") or "").strip():
+                errors.append(f"{where}: rootCause needs 'proof': how it was confirmed, or 'code reading only'")
+            if rc.get("where") is not None and not isinstance(rc["where"], list):
+                errors.append(f"{where}: rootCause.where must be a list of file:line")
+        if fx is not None:
+            if not (fx.get("summary") or "").strip() and not (fx.get("notProposed") or "").strip():
+                errors.append(f"{where}: fix needs a summary, or notProposed saying why there is none")
+            opts = [o.get("id") for o in fx.get("options") or []]
+            if opts and fx.get("chosen") not in opts:
+                errors.append(f"{where}: fix.chosen '{fx.get('chosen')}' is not one of the fix options {opts}")
+            if fx.get("needsOwner") and not (fx.get("needsOwnerReason") or "").strip():
+                errors.append(f"{where}: fix.needsOwner needs needsOwnerReason")
         if r.get("issue") is not None and not isinstance(r["issue"], str):
             errors.append(f"{where}: issue must be a short string shared by steps that fail for the same reason")
         checks = r.get("checks") or []
