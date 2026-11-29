@@ -15,7 +15,7 @@ Every session writes its own task plan with `superpowers:writing-plans` into `do
 | 0 | Apply review decisions | plugin | design doc updated from the review store; rename settled | design diff read |
 | 1 | `calc-oracle` + payroll oracle pack | plugin, BE | skill, drivers with fixture tests, `Golden/oracle.yaml`, first golden cases, reconciliation report | reconciliation report read; golden set approved |
 | 2 | `golden-tests` + payroll L1/L2 | plugin, BE | skill, generated xUnit golden + invariant tests, mutation check, L1 findings | suite red on mutation; findings read |
-| 3 | Prepare-side harness (`acceptance-run`) | plugin | `meta.scope`, step `layer`, `key.oracle`, `data.seed` + dry run, `expect.model`; `build.py` checks; tests | `build.py` refuses the bad fixtures, accepts the good one |
+| 3 | Prepare-side harness (`acceptance-prepare`) | plugin | `meta.scope`, step `layer`, `key.oracle`, `data.seed` + dry run, `expect.model`; `build.py` checks; tests | `build.py` refuses the bad fixtures, accepts the good one |
 | 4 | Verify-side execution modes | plugin | `api` / `sql` steps without browser, `--layer`, `--env`, `--resume`, `--step`, `--next`; tests | canary-lite run of three steps locally |
 | 5 | Evidence audit, regression diff, findings | plugin | `audit.py`, `newlyFailing`/`newlyPassing`, `findings.json` + Findings cards; "offer only" filing; tests | synthetic bad evidence grades `invalid` |
 | 6 | Contract check | plugin, FE | schema emitter for Contracts DTOs, request validation in `step.py`, `failure.where` at the FE service; tests | planted wrong field name is caught |
@@ -35,7 +35,7 @@ Sessions 1–2 come before 3–6 because the numbers lane finds the most expensi
 
 Fixed here so sessions can be run in isolation.
 
-- Skills: `wsbaser:calc-oracle`, `wsbaser:golden-tests`, `wsbaser:acceptance-catalogue`, `wsbaser:acceptance-dashboard`, `wsbaser:acceptance-verify`, and `wsbaser:acceptance-run` (renamed in session 0 if card N1 says so; the roadmap below writes `acceptance-run`, read it as the settled name).
+- Skills: `wsbaser:calc-oracle`, `wsbaser:golden-tests`, `wsbaser:acceptance-catalogue`, `wsbaser:acceptance-dashboard`, `wsbaser:acceptance-verify`, and `wsbaser:acceptance-prepare` (renamed from acceptance-run in session 0, card N1).
 - Module pack in the BE repo: `<Module>.Tests/Golden/oracle.yaml`, `Golden/cases/*.json`, `Golden/fixtures/` (raw responses, dated), `Golden/reconciliation.md`. For payroll: `Payroll Module/7C.Payroll.Tests/Golden/`.
 - Golden case fields: `id` (`<source>-<rateYear>#<key>`, e.g. `rsk-2026#600000-4-100`), `source`, `sourceRef`, `retrievedAt`, `rateYear`, `kind` (`single` | `sequence`), `input` (the pure core's input, serialised; `PayrollCalculationInput` for payroll), `expected` (result paths to whole-krónur integers, e.g. `Totals.Tax`, `Totals.NetPay`, `EmployerCosts.Total`, `Lines[code=100].Amount`), `known` (finding id, optional), `decisions` (reconciliation notes).
 - Generated test classes: `GoldenCaseTests` with theories `Golden_cases_match_the_oracle` and `Known_findings_still_reproduce`; `PayrollInvariantTests`. Rounding: each app total rounded to whole krónur, equality, zero tolerance.
@@ -117,26 +117,26 @@ Gate: `Golden/mutation.log` shows red on mutation. Read `Golden/findings.md`; ma
 
 ---
 
-## Session 3: prepare-side harness (`acceptance-run`)
+## Session 3: prepare-side harness (`acceptance-prepare`)
 
 Repo: plugin.
 
 ```
-Read C:\dev\wsbaser.claude-plugins\roadmap.md ("Names later sessions rely on", "Session 3") and the design doc sections 5 (acceptance-run) and 8b stage 3. Read plugins/wsbaser/skills/acceptance-run/SKILL.md, references/run-data.md, scripts/build.py and assets/template.js.txt before changing them.
+Read C:\dev\wsbaser.claude-plugins\roadmap.md ("Names later sessions rely on", "Session 3") and the design doc sections 5 (acceptance-prepare) and 8b stage 3. Read plugins/wsbaser/skills/acceptance-prepare/SKILL.md, references/run-data.md, scripts/build.py and assets/template.js.txt before changing them.
 
-Extend acceptance-run without breaking ticket-shaped pages:
+Extend acceptance-prepare without breaking ticket-shaped pages:
 - meta.scope = ticket | family. For family: input is <module>:<family> from tests/acceptance/<module>/catalogue.md of the app repo; the ac tab lists the family's assertions; the Why-it-exists tab is read from tests/acceptance/<module>/why.md when present instead of being researched again.
 - Step field layer (api | ui | sql); the template shows a small badge; build.py requires layer on every step of a family page.
 - key[].oracle: build.py warns "numeric Expect without oracle" for any numeric answer-sheet value without one; the template shows the oracle id beside the value.
 - data.seed: a script path (Python) run by scripts/seed.py <workdir> --env <url|local> --dry-run, which performs the seed calls with the app login taken from the run-time config, then deletes what it created, and writes seed-dryrun.log; build.py embeds the log on the page's How-it-works tab. The password never enters the log.
 - expect.model on a step: an object the page shows as the expected state table; build.py validates it is an object.
 - Update references/run-data.md and SKILL.md: the skill takes a ticket or <module>:<family>; environment values are asked at run time and never stored in the page.
-- Tests (unittest) in plugins/wsbaser/skills/acceptance-run/tests/: fixtures for a valid family page, a page with a numeric Expect lacking oracle (warning), a step without layer on a family page (error), a credential in run data (error; build.py already refuses it, but no test covers it yet: write the test).
+- Tests (unittest) in plugins/wsbaser/skills/acceptance-prepare/tests/: fixtures for a valid family page, a page with a numeric Expect lacking oracle (warning), a step without layer on a family page (error), a credential in run data (error; build.py already refuses it, but no test covers it yet: write the test).
 
 Use superpowers:writing-plans first, then execute with tests first; commit per task. Report: the new fields, the build.py messages added, what the template shows.
 ```
 
-Gate: run `python plugins/wsbaser/skills/acceptance-run/scripts/build.py` on the good and the bad fixtures; messages as the report says.
+Gate: run `python plugins/wsbaser/skills/acceptance-prepare/scripts/build.py` on the good and the bad fixtures; messages as the report says.
 
 ---
 
@@ -232,7 +232,7 @@ Repo: FE (branch `feature/acceptance-payroll`), BE (local stack via `7c:verify-b
 Read C:\dev\wsbaser.claude-plugins\roadmap.md ("Session 8") and the design doc section 8b (stages 3–6) and 8c item 2.
 
 Take the family tax-card-monthly-preview from C:\dev\main\frontend\tests\acceptance\payroll\catalogue.md through every stage once, on the smallest unit:
-1. /wsbaser:acceptance-run payroll:tax-card-monthly-preview (API page: three steps, layers api and sql, Expects with oracle ids from Golden/cases, data.seed, seed dry run against the local stack). Stop; show me the page.
+1. /wsbaser:acceptance-prepare payroll:tax-card-monthly-preview (API page: three steps, layers api and sql, Expects with oracle ids from Golden/cases, data.seed, seed dry run against the local stack). Stop; show me the page.
 2. On my go: /wsbaser:acceptance-verify <page> --layer api --env local. Stop after the run; show the Results tab and the audit grades.
 3. On my go: the UI page for the same family (three ui steps, contract check on), then /wsbaser:acceptance-verify <page> --layer ui --env local.
 4. Sign-off: set the catalogue row Status, Run and Signed as I say.
@@ -290,7 +290,7 @@ Repo: FE (branch `feature/acceptance-payroll`), BE (branch `feature/payroll-gold
 Not an implementation session. Repeat per family, API layer first, then UI, until the catalogue has no open row:
 
 ```
-/wsbaser:acceptance-run payroll:<family>
+/wsbaser:acceptance-prepare payroll:<family>
 ```
 Read the page; approve.
 ```
@@ -321,7 +321,7 @@ Build the Inventory data pack and the harness features it needs:
 - Reference model: a small in-memory FIFO ledger in "Inventory Module/7c.Inventory.Tests/Golden/ReferenceLedger.cs" (receipt, stock-out taking oldest entries first with frozen cost, return, settlement as a value entry, reversal restoring the prior state, one posting per source). Validate it against hand-entered textbook FIFO and weighted-average cases (IAS 2 style, sources cited) and against the expectations already in 7c.Inventory.Tests; where model and app disagree on a case the existing tests cover, the model is wrong.
 - calc-oracle: implement the reference-model kind (runs the model over the operation sequences in oracle.yaml, writes sequence cases: operations in order, expected ledger state after each). Golden/oracle.yaml for inventory with pureCore the ICostingMethod plan.
 - golden-tests: sequence cases replay through the pure core where it exists; otherwise the case is marked layer L3 and listed for the catalogue.
-- acceptance-run: expect.model computed by the model at build time for sql steps against INVProductCostLayers, INVProductCostLayerConsumptions, INVStockPostings.
+- acceptance-prepare: expect.model computed by the model at build time for sql steps against INVProductCostLayers, INVProductCostLayerConsumptions, INVStockPostings.
 - acceptance-verify: invariants: after-each-step runs the module's invariant SQL from oracle.yaml after every step (quantity conservation per product; stored totals equal the sum of consumptions; frozen cost never changes; reversal restores prior state; one posting per StockSource; value entries balance against the Finance journal); concurrent runs marked steps at the same time.
 - Tests (unittest and xUnit) for each addition; mutation check for the inventory golden tests.
 

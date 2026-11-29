@@ -1,9 +1,9 @@
 ---
-name: wsbaser:acceptance-run
+name: wsbaser:acceptance-prepare
 description: Builds an interactive acceptance-test runner for one ticket before it is closed — a one-screen page that walks the tester through a single continuous scenario step by step (Pass / Fail / Skip, notes, live test data, expected values, AC verdicts and a summary to paste into the ticket), opens with a "Why it exists" tab explaining the real-life domain behind the feature, and shows where the implementation stands against the ticket. Works for frontend-only, backend-only (steps become HTTP requests) and full vertical slices. Use whenever the user wants to acceptance-test, verify, QA, sign off or close a story / feature / ticket, asks "what should I click to test this", "prepare me a test run for S7C1-…", "how do I check this ticket works end to end", or wants to understand what a delivered ticket really does — even if they don't say "acceptance".
 ---
 
-# Acceptance run
+# Acceptance prepare
 
 Turn a ticket into a page the user can run acceptance testing from, step by step, in the real app, and use to understand what was built and why it matters.
 

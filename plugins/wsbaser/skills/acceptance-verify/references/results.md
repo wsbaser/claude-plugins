@@ -1,6 +1,6 @@
 # Results format
 
-`finish.py` merges these files into the run data as a `results` object. The acceptance-run template renders that object, and `build.py` validates it.
+`finish.py` merges these files into the run data as a `results` object. The acceptance-prepare template renders that object, and `build.py` validates it.
 
 ## results/run.json
 

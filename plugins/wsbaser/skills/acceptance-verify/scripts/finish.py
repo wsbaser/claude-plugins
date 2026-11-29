@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "acceptance-run" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "acceptance-prepare" / "scripts"))
 import build  # noqa: E402  (the shared page builder and validator)
 
 MAX_FILE = 15 * 1024 * 1024

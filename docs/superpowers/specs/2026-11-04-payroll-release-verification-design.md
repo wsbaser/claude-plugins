@@ -1,6 +1,6 @@
 # Payroll release verification — design
 
-**Date:** 2026-11-04, revised 2026-11-29 · **Author:** Aleksei with Claude · **Status:** approved for planning; review page open for amendments
+**Date:** 2026-11-04, revised 2026-11-29 · **Author:** Aleksei with Claude · **Status:** approved for planning; review page decisions applied 2026-11-29 (N1–N3, S1–S4 accepted; remaining cards not yet reviewed, defaults stand)
 
 ## 1. Intent
 
@@ -10,7 +10,7 @@ Payroll and Inventory were built fast and never verified in depth. Payroll ships
 
 The verification is agent-driven. Time is not the constraint; coverage, trustworthiness of the evidence and repeatability are.
 
-Two existing skills are the starting point: `wsbaser:acceptance-run` (turns a ticket into a step-by-step runner page from `run-data.json`) and `wsbaser:acceptance-verify` (runs such a page for real, in the UI or the API, and republishes it with evidence). Both are ticket-shaped today. This design makes them module-shaped and adds what a ticket-shaped flow cannot provide: an independent source of correct numbers.
+Two existing skills are the starting point: `wsbaser:acceptance-prepare` (called acceptance-run before the rename; turns a ticket into a step-by-step runner page from `run-data.json`) and `wsbaser:acceptance-verify` (runs such a page for real, in the UI or the API, and republishes it with evidence). Both are ticket-shaped today. This design makes them module-shaped and adds what a ticket-shaped flow cannot provide: an independent source of correct numbers.
 
 ## 2. The problem both skills share
 
@@ -39,8 +39,8 @@ Four layers. A scenario runs at the lowest layer that can prove it; a higher lay
 |---|---|---|---|---|
 | **L1 Golden / differential** | `PayrollCalculator.Calculate(PayrollCalculationInput)` produces the oracle's numbers for thousands of inputs | BE unit test, `7C.Payroll.Tests` | seconds | new `calc-oracle` skill generates rows; data-driven xUnit test replays them |
 | **L2 Invariants** | Rules that hold for any input: lines sum to gross; net = paid-out − employee pension − tax − union − other deductions; employer cost = pension + funds + levy; tax never falls when gross rises; two half-periods equal a full period within rounding; journal debits equal credits; every warning code has a triggering input | BE unit test | seconds | property-style xUnit tests written once, kept next to the golden test |
-| **L3 API scenarios** | The workflow through the endpoints: set-up, employee onboarding, monthly preview, overrides and reset, changes over time, year rollover, validation and error codes, permissions (`Roles`), persistence, idempotency; stored rows checked by SQL | Local BE + branch database via `7c:verify-backend` | minutes per page | `acceptance-run` pages with `code` steps; `acceptance-verify` in API mode |
-| **L4 UI scenarios** | What the screen adds: a typed value reaches the right request field; a response value shows in the right cell with the right format; validation messages are sentences not raw codes; navigation, refresh, dialogs, spreadsheet editing, translations, role-dependent visibility | Local FE against local BE for unmerged work; deployed dev for the release candidate | slow | `acceptance-run` pages with UI steps; `acceptance-verify` in UI mode with request-contract checks |
+| **L3 API scenarios** | The workflow through the endpoints: set-up, employee onboarding, monthly preview, overrides and reset, changes over time, year rollover, validation and error codes, permissions (`Roles`), persistence, idempotency; stored rows checked by SQL | Local BE + branch database via `7c:verify-backend` | minutes per page | `acceptance-prepare` pages with `code` steps; `acceptance-verify` in API mode |
+| **L4 UI scenarios** | What the screen adds: a typed value reaches the right request field; a response value shows in the right cell with the right format; validation messages are sentences not raw codes; navigation, refresh, dialogs, spreadsheet editing, translations, role-dependent visibility | Local FE against local BE for unmerged work; deployed dev for the release candidate | slow | `acceptance-prepare` pages with UI steps; `acceptance-verify` in UI mode with request-contract checks |
 
 The FE/BE seam gets its own check inside L4: every request the UI sends during a run is compared with the Contracts DTO (field names, enum encoding, required fields, route and query parameters), and every value shown is compared with the response that produced it. That is where rushed work typically breaks — a wrong field, an enum sent as a string, a missing query parameter — and neither a BE test nor a screenshot catches it.
 
@@ -90,7 +90,7 @@ Three suspects already visible in the code become the first L1 cases: `CreditAva
 
 ### Existing skills, extended
 
-**`acceptance-run`** (rename to `acceptance-prepare` proposed: the skill prepares a page and runs nothing; review card N1) gains a second input beside the ticket: a scenario family from the catalogue. Changes:
+**`acceptance-prepare`** (renamed from acceptance-run, review card N1 accepted 2026-11-29: the skill prepares a page and runs nothing) gains a second input beside the ticket: a scenario family from the catalogue. Changes:
 - `meta.scope` is `ticket` or `family`; for a family the `ac` tab lists the family's assertions instead of Jira ACs, and the "Why it exists" tab is written once per module and shared.
 - Each step carries `layer` (`api`, `ui`, `sql`). The template already supports `code` snippets; `layer` lets verify choose its mode per step instead of per page.
 - `key` rows carry `oracle`: the source and case id the expected value came from (`"oracle": "rsk-2026#600000-4-100"`), so an Expect is traceable to a reference and not to the code. `build.py` warns on a numeric Expect without one.
@@ -112,7 +112,7 @@ Three suspects already visible in the code become the first L1 cases: `CreditAva
 
 1. **`calc-oracle`.** Reads the module's `oracle.yaml` — the sources with their kind (`http-calculator`, `workbook`, `worked-example`, `reference-model`), how each is driven, the input grid or the operation sequences, the tie-breaker source, and the mapping from each source's output names to the result type's fields — then: drives the calculators and workbooks, runs the reference model, merges the hand-entered rows; reconciles disagreements between sources against the tie-breaker (the RSK circular for payroll) and records each decision; writes `Golden/*.json` and a reconciliation report, with every raw response cached by input hash and dated. Re-run every January and whenever a source changes.
 2. **`golden-tests`.** From the golden cases (single-input rows and sequence cases), writes or refreshes the data-driven xUnit test in the module's test project (`7C.Payroll.Tests`) that replays every case through the pure core named in `oracle.yaml` (`PayrollCalculator.Calculate`) and asserts `Totals`, `EmployerCosts`, `Lines` and `JournalLines`, and the invariant tests of L2. Runs a mutation check once (a deliberately wrong bracket must turn the suite red) before the tests count as evidence. A row that fails is a finding like any other (see "Findings, not fixes"); once the user has seen it, the row gets `known: <finding id>` and moves to a second theory, `Known_findings_still_reproduce`, which fails the day the behaviour changes so the marker is removed. CI stays green on known findings without hiding them; the dashboard lists every `known` row.
-3. **`acceptance-catalogue`.** Builds the catalogue for a module from the four sources in §4: reads the domain, lists endpoints, validators, warning codes, component flags, pages and dialogs, mines the existing tests, maps the oracle classes, and writes `catalogue.md` with a layer and a priority per family. Then calls `acceptance-run` once per family.
+3. **`acceptance-catalogue`.** Builds the catalogue for a module from the four sources in §4: reads the domain, lists endpoints, validators, warning codes, component flags, pages and dialogs, mines the existing tests, maps the oracle classes, and writes `catalogue.md` with a layer and a priority per family. Then calls `acceptance-prepare` once per family.
 4. **`acceptance-dashboard`** (an extension of `generate-test-report` if that is simpler). Rolls every page's results up into one module page: family × layer × status, oracle agreement rate, the findings ranked by severity with their evidence and bug drafts, which of them the user has already filed (`known` with a ticket) or dismissed, and what is newly failing since the last run. This is the release gate artefact and the place where the user decides on tickets.
 
 ### Not built
@@ -159,13 +159,15 @@ Three suspects already visible in the code become the first L1 cases: `CreditAva
 - One family per run, a gate after every stage, evidence audited before a run counts; no whole-module batch (2026-11-29).
 - The harness is generic; a module brings a data pack. Inventory follows Payroll on the same skills (2026-11-29).
 - The harness is itself tested before it tests the app: script unit tests, a walking skeleton, a canary page, planted bugs (2026-11-29, §8c).
+- Review of the design page, 2026-11-29: cards N1, N2, N3, S1, S2, S3, S4 accepted without change; no suggestions were added. Cards not yet reviewed (H, P, R, V, K, C, X, B groups) stand as written.
+- The skill acceptance-run is renamed acceptance-prepare (card N1, accepted with the recommended name, 2026-11-29). Its template's browser storage key keeps the old prefix so saved state of published pages survives.
 
 ## 8a. Calls made after the builder check (Claude's, open to correction)
 
 - **Unimplemented families stay in the catalogue.** The domain month includes a payroll run, posting, payslips and year rollover; the code today has a per-employee preview, line overrides, cards, tables, components, settings and register sync, and no run, post or payslip endpoint. Those families appear in `catalogue.md` with status `no code`, so the gap is visible on the dashboard. Whether a `no code` row blocks the release is decided at the dashboard, not in this design. The 200-employee sanity check becomes "200 previews in sequence" until a run exists.
 - **L1 compares whole krónur, exactly.** `PayrollCalculator` returns unrounded decimals; the circular and the filing work in whole krónur, rounded per bracket. The golden test rounds each app total to whole krónur and asserts equality with the oracle row; tolerance is zero. A ±1 kr difference caused by summed-then-rounded versus per-bracket rounding therefore fails and is reported as a finding against the app, because the RSK circular is the tie-breaker (§2). Rows the input model cannot express (spouse share, children's rate) are included and expected to fail until the model carries them.
 - **Files split by consumer.** Golden rows and `oracle.yaml` live in the BE repo at `Payroll Module/7C.Payroll.Tests/Golden/`, because the test replays them and the January refresh is a BE PR. The catalogue, the pages' `run-data.json` files and the source catalogues live in the FE repo under `tests/acceptance/payroll/`, where the acceptance skills and the `## Acceptance Testing` config already are.
-- **All four new skills go in the `wsbaser` plugin,** next to `acceptance-run` and `acceptance-verify`, so `finish.py`'s relative imports keep working. The Icelandic specifics are data (`oracle.yaml`, golden rows, the source catalogues) in the repos, not code in the skills: `payroll-oracle` is built as `calc-oracle` from the start, driven by the YAML, and `golden-tests` replays rows through a pure function named in the same YAML.
+- **All four new skills go in the `wsbaser` plugin,** next to `acceptance-prepare` and `acceptance-verify`, so `finish.py`'s relative imports keep working. The Icelandic specifics are data (`oracle.yaml`, golden rows, the source catalogues) in the repos, not code in the skills: `payroll-oracle` is built as `calc-oracle` from the start, driven by the YAML, and `golden-tests` replays rows through a pure function named in the same YAML.
 
 ## 8b. How the skills are run
 
@@ -176,7 +178,7 @@ Every skill takes the module and, where it touches an app, the environment as ar
 | 0 Oracle | `/wsbaser:calc-oracle payroll` | reconciliation report: every source disagreement, the decision, raw responses cached with date | the golden set is approved |
 | 1 Golden tests | `/wsbaser:golden-tests payroll` | generated tests, mutation log (a wrong bracket turned the suite red), `dotnet test` result | red on mutation; green or `known` on every row |
 | 2 Catalogue | `/wsbaser:acceptance-catalogue payroll` | `tests/acceptance/payroll/catalogue.md`: families, layer, priority, `no code` | the list and its order are edited and approved; nothing runs before |
-| 3 Prepare one family | `/wsbaser:acceptance-run payroll:<family>` (`acceptance-prepare` if N1 is accepted) | the page: steps, Expects with oracle ids, seed dry-run log against the environment | the scenario is read and approved |
+| 3 Prepare one family | `/wsbaser:acceptance-prepare payroll:<family>` | the page: steps, Expects with oracle ids, seed dry-run log against the environment | the scenario is read and approved |
 | 4 Execute one family | `/wsbaser:acceptance-verify <page> --layer api\|ui --env <local \| url+tenant>` | page republished after every phase; stop after any phase, `--resume` later; `--step <id>` reruns one step | the run finished |
 | 5 Evidence audit | automatic, in `finish.py` | per step `valid` / `weak` / `invalid` with the reason | no `invalid`; otherwise reruns are ordered |
 | 6 Sign-off | the user, in `catalogue.md` | the row gets status, run id, date, evidence link | only signed-off rows feed the dashboard |

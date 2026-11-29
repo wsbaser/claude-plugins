@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pull the run data out of a published acceptance-run page.
+"""Pull the run data out of a published acceptance-prepare page.
 
 Usage: python extract.py <page.html> <workdir>
 
@@ -21,7 +21,7 @@ def main():
     html = Path(sys.argv[1]).read_text(encoding="utf-8")
     m = RUN_DATA.search(html)
     if not m:
-        sys.exit("error: no run data in this page; it was not built by acceptance-run")
+        sys.exit("error: no run data in this page; it was not built by acceptance-prepare")
     data = json.loads(m.group(1))
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)

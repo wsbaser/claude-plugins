@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an acceptance-run page from a run-data JSON file.
+"""Build an acceptance-prepare page from a run-data JSON file.
 
 Usage: python build.py <run-data.json> <out.html>
 

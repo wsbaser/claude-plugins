@@ -1,17 +1,17 @@
 ---
 name: wsbaser:acceptance-verify
-description: Runs an acceptance-run page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-run), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every step, API calls with bodies, the action trail, console output, links to the records it created). For every failure it traces the root cause in the code, proves it where it can, and proposes the fix as a diff, using wsbaser:decide when there is a real choice between fixes. It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand and knows what to fix. Use whenever the user shares an acceptance-run artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, find out why an acceptance step fails, or check whether a story can be closed — even if they don't say "verify".
+description: Runs an acceptance-prepare page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-prepare), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every step, API calls with bodies, the action trail, console output, links to the records it created). For every failure it traces the root cause in the code, proves it where it can, and proposes the fix as a diff, using wsbaser:decide when there is a real choice between fixes. It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand and knows what to fix. Use whenever the user shares an acceptance-prepare artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, find out why an acceptance step fails, or check whether a story can be closed — even if they don't say "verify".
 ---
 
 # Acceptance verify
 
-Take an acceptance-run page, do what it says in the real app, and put the proof back on the same page.
+Take an acceptance-prepare page, do what it says in the real app, and put the proof back on the same page.
 
 **You test the way the user would, and you do all of it yourself.** You have what they have: the login, the app, the API, the code. Every step the page asks for is yours to do, including its set-up. A step you haven't done is a hole in the verdict, and "blocked" or "needs a human" on the page reads to the user as work handed back to them. So when something resists, it is a problem to solve (see "When the app resists" below), not a status to write down.
 
 The person reading the result was not watching. They decide from the page whether the ticket can close. So every claim on the page must be something they can check: an expected value next to the actual value read from the app, a screenshot of the moment, the recording of the step, the API exchange, a link to the record. A pass without proof is worth nothing to them. A fail with a clear cause saves them an hour.
 
-The page is the companion skill's template (`../acceptance-run/assets/template.html`), now with automated results in it. You produce results files and evidence files; `scripts/finish.py` merges them, validates them, builds the page and plans the publish. Don't hand-write HTML.
+The page is the companion skill's template (`../acceptance-prepare/assets/template.html`), now with automated results in it. You produce results files and evidence files; `scripts/finish.py` merges them, validates them, builds the page and plans the publish. Don't hand-write HTML.
 
 ## Inputs
 
