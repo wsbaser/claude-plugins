@@ -30,7 +30,9 @@ python <skill-dir>/scripts/seed.py <workdir> --env <url|local> --dry-run
 
   The login from `## Acceptance Testing` is exported as the `ACCEPTANCE_*` variables for that call only; it is never written to the page, run data or log.
 
-Environment values (URL, tenant, login) are asked at run time and never stored in the page.
+On a family page leave `meta.appBase` and `meta.alias` empty: the environment (URL, tenant) is asked at run time and never stored in the page, run data or log. The login is never stored anywhere, and the password never at all. (Ticket pages keep filling `appBase` and `alias` from the project config as described in "Project config".)
+
+If `tests/acceptance/<module>/catalogue.md` or the family's row in it is missing, stop and tell the user; do not invent assertions.
 
 ## Project config
 

@@ -28,6 +28,9 @@ class SkillDocsTest(unittest.TestCase):
         for p in sorted(paths):
             self.assertTrue((ROOT / p).is_file(), p)
 
+    def test_seed_script_exists(self):
+        self.assertTrue((ROOT / "scripts" / "seed.py").is_file())
+
     def test_run_data_md_documents_fields(self):
         text = RUN_DATA.read_text(encoding="utf-8")
         for term in ("meta.scope", "layer", "oracle", "data.seed", "expect", "domain.file",

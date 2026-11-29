@@ -39,8 +39,8 @@ Inside `steps[].code[].text` tokens are replaced with raw values (no chips) so t
 | `ticketUrl` | Link to the ticket |
 | `title` | Short feature name, shown under the key |
 | `sliceLabel` | `FE only`, `BE only` or `FE + BE`, shown after the title |
-| `appBase` | App URL from the project config, e.g. `https://dev.my7c.is` (empty for BE-only API runs if there is no UI) |
-| `alias` | Tenant / company path segment, if the app has one |
+| `appBase` | App URL from the project config, e.g. `https://dev.my7c.is` (empty for BE-only API runs if there is no UI). On family pages leave it empty: the environment is asked at run time and never stored |
+| `alias` | Tenant / company path segment, if the app has one. On family pages leave it empty (asked at run time, never stored) |
 | `storageKey` | Unique per ticket, e.g. `s7c1-4806`; results are stored in the viewer's browser under it |
 | `scope` | `meta.scope`: `ticket` (default) or `family`. New checks apply to family pages only |
 | `family` | `meta.family`: `<module>:<family>`, required when `scope` is `family` (a family page also needs `ac`) |
