@@ -1,0 +1,60 @@
+[
+  {
+    "id": "rsk-2026#600000-4-100",
+    "source": "rsk",
+    "sourceRef": "test data mirroring the RSK calculator case",
+    "retrievedAt": "2026-11-29",
+    "rateYear": 2026,
+    "kind": "single",
+    "input": {
+      "RateYear": 2026,
+      "Card": {
+        "Share": 1
+      },
+      "Pension": {
+        "Rate": 0.04
+      },
+      "Lines": [
+        {
+          "Code": 100,
+          "Amount": 600000
+        }
+      ]
+    },
+    "expected": {
+      "Totals.Tax": 113952,
+      "Totals.NetPay": 462048,
+      "Lines[code=100].Amount": 24000
+    },
+    "decisions": []
+  },
+  {
+    "id": "rsk-2026#300000-4-100",
+    "source": "rsk",
+    "sourceRef": "test data mirroring the RSK calculator case",
+    "retrievedAt": "2026-11-29",
+    "rateYear": 2026,
+    "kind": "single",
+    "input": {
+      "RateYear": 2026,
+      "Card": {
+        "Share": 1
+      },
+      "Pension": {
+        "Rate": 0.04
+      },
+      "Lines": [
+        {
+          "Code": 100,
+          "Amount": 300000
+        }
+      ]
+    },
+    "expected": {
+      "Totals.Tax": 62000,
+      "Totals.NetPay": 225000
+    },
+    "known": "F-a1b2c3",
+    "decisions": []
+  }
+]
