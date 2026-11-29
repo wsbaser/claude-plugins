@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Orchestrator: drive every implemented source of an oracle, reconcile, write case files and report.
 
-usage: oracle.py (<golden-dir> | --module <name> [--root .]) [--offline] [--today YYYY-MM-DD]
+usage: oracle.py (<golden-dir> | --module <name> [--root .]) [--find] [--offline] [--today YYYY-MM-DD]
                  [--sources a,b]
 """
 import argparse
@@ -145,6 +145,7 @@ def main(argv=None):
     ap.add_argument("golden_dir", nargs="?", help="the Golden directory of a pack")
     ap.add_argument("--module", help="find the pack by the module name in its oracle.yaml")
     ap.add_argument("--root", default=".", help="where to search with --module (default .)")
+    ap.add_argument("--find", action="store_true", help="print the resolved Golden dir and exit; drives nothing")
     ap.add_argument("--offline", action="store_true", help="never send a request")
     ap.add_argument("--today", default=None, help="retrieval date, YYYY-MM-DD (default today)")
     ap.add_argument("--sources", default=None, help="comma-separated source ids to drive")
@@ -159,6 +160,9 @@ def main(argv=None):
     except LookupError as e:
         print(e)
         return 2
+    if args.find:
+        print(golden)
+        return 0
     only = {x for x in args.sources.split(",") if x} if args.sources else None
     return run(golden, today, offline=args.offline, only=only)
 

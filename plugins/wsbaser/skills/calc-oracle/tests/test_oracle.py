@@ -119,6 +119,22 @@ class FindPackTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("rsk: driven, 1 cases, 0 fetched, 1 cached, 0 errors", r.stdout)
 
+    def test_cli_find_prints_pack_and_drives_nothing(self):
+        shutil.copytree(PACK, self.root / "Thing.Tests")
+        golden = self.root / "Thing.Tests" / "Golden"
+        before = sorted(str(p) for p in golden.rglob("*"))
+        script = HERE.parent / "scripts" / "oracle.py"
+        r = subprocess.run([sys.executable, str(script), "--module", "payroll", "--root",
+                            str(self.root), "--find"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(pathlib.Path(r.stdout.strip()), golden)
+        self.assertEqual(sorted(str(p) for p in golden.rglob("*")), before)
+        self.assertFalse((golden / "reconciliation.md").exists())
+        r = subprocess.run([sys.executable, str(script), "--module", "nope", "--root",
+                            str(self.root), "--find"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("payroll", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

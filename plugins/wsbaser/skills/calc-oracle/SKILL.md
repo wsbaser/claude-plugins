@@ -11,9 +11,9 @@ Input: a module name (`/wsbaser:calc-oracle <module>`). Schemas: `<base>/referen
 
 ## Steps
 
-1. **Resolve the pack.** Run `python3 <base>/scripts/oracle.py --module <m> --root <repo root>`. It finds the `Golden/` directory whose `oracle.yaml` names the module. If no pack is found, stop and tell the user what was searched (root, module name); never invent a pack or an `oracle.yaml`.
+1. **Resolve the pack.** Run `python3 <base>/scripts/oracle.py --module <m> --root <repo root> --find`. It prints the `Golden/` directory whose `oracle.yaml` names the module (`<Golden>` below) and drives nothing. If it reports no pack (exit 2), stop and tell the user what was searched (root, module name); never invent a pack or an `oracle.yaml`.
 2. **Check the schema.** `python3 <base>/scripts/check_oracle.py <Golden>/oracle.yaml` must print `OK: <n> sources`. If it reports errors, fix the YAML only when the user asked for that; otherwise report the errors and stop.
-3. **Run the oracle.** `python3 <base>/scripts/oracle.py --module <m>` (online). Cache hits never refetch, so a re-run with unchanged inputs sends no request and rewrites no case file. Options: `--offline` (cache only), `--sources a,b` (some sources), `--today YYYY-MM-DD`. A new input is fetched once, with `delaySeconds` between requests.
+3. **Run the oracle.** `python3 <base>/scripts/oracle.py <Golden>` (online). Cache hits never refetch, so a re-run with unchanged inputs sends no request and rewrites no case file. Options: `--offline` (cache only), `--sources a,b` (some sources), `--today YYYY-MM-DD`. A new input is fetched once, with `delaySeconds` between requests.
 4. **Read and report `Golden/reconciliation.md`:** cases per source; every reconciliation decision (kept value, other values, reason); disagreements not listed in `knownDisagreements` as probable driver bugs (do not paper over them: check the form mapping and number formats first); sources skipped and why (not implemented, offline, errors).
 5. **The gate is the user.** They read `reconciliation.md` and approve the golden set. Never start `golden-tests` yourself.
 
