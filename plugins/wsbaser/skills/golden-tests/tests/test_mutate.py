@@ -30,7 +30,8 @@ class MutateTest(unittest.TestCase):
     def runner(self, base="", mutated="", mutated_on="Rate = 11;"):
         def run():
             text = self.file.read_text(encoding="utf-8-sig")
-            return (1, mutated) if mutated_on in text else (1, base)
+            out = mutated if mutated_on in text else base
+            return (1 if out else 0), out
         return run
 
     def check(self, runner, m=None):
@@ -121,7 +122,8 @@ class MutateTest(unittest.TestCase):
         def r():
             runs.append(1)
             mutated = b"Rate = 11;" in self.file.read_bytes()
-            return 1, (LINE if mutated or len(runs) == 3 else "")
+            out = LINE if mutated or len(runs) == 3 else ""
+            return (1 if out else 0), out
         self.assertEqual(self.check(r), "REVERT_DIFFERS")
         self.assertUntouched()
 
@@ -147,6 +149,76 @@ class MutateTest(unittest.TestCase):
         self.assertTrue((self.tmp / "mutation.log").exists())
         with mock.patch("shutil.which", return_value=None):
             self.assertEqual(mutate.main(args()), 2)
+        self.assertUntouched()
+
+    def test_runner_error_and_revert_failure_are_both_visible(self):
+        def r():
+            if b"Rate = 11;" in self.file.read_bytes():
+                self.bak.unlink()
+                raise RuntimeError("boom")
+            return 0, ""
+        with self.assertRaises(RuntimeError) as cm:
+            self.check(r)
+        notes = " ".join(cm.exception.__notes__)
+        self.assertIn("revert failed", notes)
+        self.assertIn("git checkout -- ", notes)
+
+    def test_missing_backup_on_revert_is_revert_differs_with_instruction(self):
+        def r():
+            if b"Rate = 11;" in self.file.read_bytes():
+                self.bak.unlink()
+            return 0, ""
+        self.assertEqual(self.check(r), "REVERT_DIFFERS")
+        self.assertIn("git checkout -- ", self.log.read_text())
+        with self.assertRaises(MutationError) as cm:
+            mutate.revert(self.m, "x")
+        self.assertIn("git checkout -- ", str(cm.exception))
+
+    def test_revert_hash_mismatch_is_revert_differs(self):
+        def r():
+            if b"Rate = 11;" in self.file.read_bytes():
+                self.bak.write_bytes(b"tampered")
+            return 0, ""
+        self.assertEqual(self.check(r), "REVERT_DIFFERS")
+
+    def test_failed_write_in_apply_restores_file_and_backup(self):
+        real = Path.write_bytes
+
+        def flaky(path, data):
+            if b"Rate = 11;" in data:
+                raise OSError("disk full")
+            return real(path, data)
+        with mock.patch.object(Path, "write_bytes", flaky):
+            with self.assertRaises(OSError):
+                mutate.apply_mutation(self.m)
+        self.assertUntouched()
+
+    def test_keyboard_interrupt_still_reverts(self):
+        def r():
+            if b"Rate = 11;" in self.file.read_bytes():
+                raise KeyboardInterrupt
+            return 0, ""
+        with self.assertRaises(KeyboardInterrupt):
+            self.check(r)
+        self.assertUntouched()
+
+    def test_nonzero_exit_with_nothing_readable_is_inconclusive(self):
+        r = self.runner(LINE, "error MSB3021: unable to copy\nNo test is available")
+        self.assertEqual(self.check(r), "INCONCLUSIVE")
+        self.assertUntouched()
+
+    def test_baseline_nonzero_with_nothing_readable_never_mutates(self):
+        calls = []
+
+        def r():
+            calls.append(self.file.read_bytes())
+            return 1, "error NU1101: Unable to find package"
+        self.assertEqual(self.check(r), "INCONCLUSIVE")
+        self.assertEqual(calls, [ORIGINAL])
+
+    def test_empty_find_is_refused(self):
+        with self.assertRaises(MutationError):
+            mutate.apply_mutation(Mutation(self.file, "", "x"))
         self.assertUntouched()
 
     def test_dotnet_runner_builds_the_command(self):

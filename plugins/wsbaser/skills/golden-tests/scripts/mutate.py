@@ -1,5 +1,6 @@
 """Mutation check: change one line of a product file, expect the golden tests to fail, restore exactly."""
 import argparse
+import datetime
 import hashlib
 import re
 import shutil
@@ -62,14 +63,28 @@ def _validate(m: Mutation) -> bytes:
 
 def apply_mutation(m: Mutation) -> str:
     data = _validate(m)
-    shutil.copyfile(m.file, _backup(m))
-    Path(m.file).write_bytes(data.replace(m.find.encode("utf-8"), m.replace.encode("utf-8")))
+    bak = _backup(m)
+    shutil.copyfile(m.file, bak)
+    try:
+        Path(m.file).write_bytes(data.replace(m.find.encode("utf-8"), m.replace.encode("utf-8")))
+    except BaseException:
+        try:  # best effort: put the original back and drop the backup
+            Path(m.file).write_bytes(data)
+            bak.unlink()
+        except OSError:
+            pass
+        raise
     return _sha(data)
 
 
 def revert(m: Mutation, original_sha: str) -> None:
     bak = _backup(m)
-    data = bak.read_bytes()
+    try:
+        data = bak.read_bytes()
+    except FileNotFoundError:
+        raise MutationError(
+            f"backup {bak} is missing; {m.file} may still be mutated. "
+            f"Restore with `git checkout -- {m.file}`") from None
     Path(m.file).write_bytes(data)
     if _sha(data) != original_sha:
         raise MutationError(f"restored {m.file} hash {_sha(data)} != original {original_sha}")
@@ -102,6 +117,11 @@ def _build_broken(output):
     return "error CS" in output or "Build FAILED" in output
 
 
+def _unreadable(code, output):
+    """Non-zero exit with nothing the protocol can read: not a verdict on the tests."""
+    return code != 0 and not _keys(output) and not _FAILED.search(output)
+
+
 def _fmt(keys):
     return [f"  {k}|{c}|{p}" for k, c, p in sorted(keys)] or ["  (none)"]
 
@@ -117,23 +137,30 @@ def _write_log(log_path, today, m, sections, verdict):
 
 def run_check(m: Mutation, runner: Runner, log_path: Path, today: str) -> str:
     _validate(m)  # refusals happen before anything is run or touched
-    _, base_out = runner()
+    base_code, base_out = runner()
     base_keys, base_failed = _keys(base_out), _failed_count(base_out)
     sections = [("baseline failures", _fmt(base_keys) + [f"  failed count: {base_failed}"])]
-    if _build_broken(base_out):
-        sections.append(("note", ["  baseline build error; nothing was mutated"]))
+    if _build_broken(base_out) or _unreadable(base_code, base_out):
+        sections.append(("note", ["  baseline build error or no readable test result; "
+                                  "nothing was mutated"]))
         _write_log(log_path, today, m, sections, INCONCLUSIVE)
         return INCONCLUSIVE
 
     sha = apply_mutation(m)
     revert_err = None
+    runner_exc = None
     try:
-        _, mut_out = runner()
-    finally:
-        try:
-            revert(m, sha)
-        except MutationError as e:  # runner exception, if any, keeps propagating
-            revert_err = e
+        mut_code, mut_out = runner()
+    except BaseException as e:
+        runner_exc = e
+    try:
+        revert(m, sha)
+    except MutationError as e:
+        revert_err = e
+    if runner_exc is not None:
+        if revert_err is not None:
+            runner_exc.add_note(f"ALSO the revert failed, {m.file} may be left mutated: {revert_err}")
+        raise runner_exc
     mut_keys, mut_failed = _keys(mut_out), _failed_count(mut_out)
     new_keys = mut_keys - base_keys
     sections.append(("mutated failures", _fmt(mut_keys) + [f"  failed count: {mut_failed}"]))
@@ -150,7 +177,7 @@ def run_check(m: Mutation, runner: Runner, log_path: Path, today: str) -> str:
 
     if (final_keys, final_failed) != (base_keys, base_failed):
         verdict = REVERT_DIFFERS
-    elif _build_broken(mut_out):
+    elif _build_broken(mut_out) or _unreadable(mut_code, mut_out):
         verdict = INCONCLUSIVE
     elif new_keys or mut_failed > base_failed:
         verdict = DETECTED
@@ -178,7 +205,7 @@ def main(argv=None, runner=None) -> int:
             print("dotnet not found on PATH; nothing was touched", file=sys.stderr)
             return 2
         runner = dotnet_runner(a.project, a.filter)
-    today = a.today or __import__("datetime").date.today().isoformat()
+    today = a.today or datetime.date.today().isoformat()
     m = Mutation(a.file, a.find, a.replace)
     try:
         verdict = run_check(m, runner, a.golden / "mutation.log", today)
