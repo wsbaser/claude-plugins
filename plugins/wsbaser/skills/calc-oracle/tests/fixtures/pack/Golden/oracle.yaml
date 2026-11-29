@@ -1,0 +1,82 @@
+# Test pack oracle for the payroll module.
+module: payroll
+pureCore:
+  type: _7C.Payroll.Calculation.PayrollCalculator
+  method: Calculate
+inputType: _7C.Payroll.Calculation.PayrollCalculationInput
+tieBreaker: rsk-601
+knownDisagreements:
+  - path: Totals.Tax
+    sources: [rsk-601, rsk]
+    reason: circular rounds per bracket; calculator sums then rounds
+sources:
+  - id: rsk
+    kind: http-calculator
+    title: RSK withholding calculator
+    request:
+      method: POST
+      url: https://reiknivelarws.rsk.is/StadgreidslaForm
+      encoding: form-urlencoded
+    response: location-query
+    inputTemplate: templates/monthly.json
+    key: "{{laun}}-{{pension}}-{{card}}"
+    grid:
+      rateYear: [2026]
+      laun: [600000]
+      pension: [4]
+      card: [100]
+    derived:
+      pensionRate: "pension / 100"
+      cardShare: "card / 100"
+    form:
+      LaunGreidast: "1"
+      Hjuskaparstada: "1"
+      Tekjuar: "{{rateYear}}"
+      Launamanudur: "1"
+      Laun: "{{laun}}"
+      LifeyrissjodurHlutfall: "{{pension}}"
+      SereignHlutfall: "0"
+      NytingSkattkorts: "{{card}}"
+      NytingSkattkortsMaka: "0"
+      UppsafnadurPersonuafslattur: "0"
+      Orlof: "0"
+      Stettarfelag: "0"
+      Annad: "0"
+      MotframlagLifeyrissjodur: "0"
+      OkutaekjastyrkurUtan: "0"
+      IdgjaldSlysatryggingSjomanna: "0"
+    mapping:
+      GreiddStadgreidsla: Totals.Tax
+      UtborgudLaun: Totals.NetPay
+      Lifeyrissjodur: "Lines[code=100].Amount"
+  - id: rsk-601
+    kind: worked-example
+    title: Worked examples mirroring the RSK calculator
+    inputTemplate: templates/monthly.json
+    derived:
+      pensionRate: "pension / 100"
+      cardShare: "card / 100"
+    rows:
+      - key: 600000-4-100
+        sourceRef: "test data mirroring the RSK calculator case"
+        retrievedAt: 2026-11-29
+        vars: {rateYear: 2026, laun: 600000, pension: 4, card: 100}
+        expected:
+          Totals.Tax: 113952
+          Totals.NetPay: 462048
+      - key: 300000-4-100
+        sourceRef: "synthetic one-row check of the driver"
+        retrievedAt: 2026-11-29
+        vars: {rateYear: 2026, laun: 300000, pension: 4, card: 100}
+        expected:
+          Totals.Tax: 1
+  - id: efling
+    kind: workbook
+    title: Efling payroll workbook
+    workbook: workbooks/efling.xlsx
+    inputs:
+      laun: B2
+    outputs:
+      tax: C10
+    mapping:
+      tax: Totals.Tax
