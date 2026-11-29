@@ -21,6 +21,12 @@ class JsonIo(unittest.TestCase):
     def test_canonical_compact_and_large_decimal(self):
         self.assertEqual(canonical({"b": [1, Decimal("1E+3")], "a": "é"}), '{"a":"é","b":[1,1000]}')
 
+    def test_long_decimal_is_not_rounded(self):
+        big = Decimal("12345678901234567890123456789.5")
+        self.assertEqual(dumps({"x": big}), '{\n  "x": 12345678901234567890123456789.5\n}\n')
+        self.assertEqual(canonical([Decimal("1234567890123456789012345678901234567890.100")]),
+                         "[1234567890123456789012345678901234567890.1]")
+
     def test_file_round_trip_keeps_order_and_unicode(self):
         with tempfile.TemporaryDirectory() as d:
             p = pathlib.Path(d) / "x.json"

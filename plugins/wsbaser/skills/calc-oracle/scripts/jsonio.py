@@ -1,13 +1,15 @@
 """Decimal-safe JSON: numbers with a fraction are read as Decimal and written back as plain numbers."""
 import json
 import pathlib
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 
 def _number(d):
     if not d.is_finite():
         raise ValueError("cannot serialise non-finite Decimal: %s" % d)
-    text = format(d.normalize(), "f")
+    with localcontext() as ctx:
+        ctx.prec = max(len(d.as_tuple().digits), 28)  # normalize() must not round
+        text = format(d.normalize(), "f")
     return "0" if text == "-0" else text
 
 
