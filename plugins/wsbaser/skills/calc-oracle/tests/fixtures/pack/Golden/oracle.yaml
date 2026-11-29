@@ -29,7 +29,7 @@ sources:
       pensionRate: "pension / 100"
       cardShare: "card / 100"
     form:
-      LaunGreidast: "1"
+      LaunGreidast: "True"
       Hjuskaparstada: "1"
       Tekjuar: "{{rateYear}}"
       Launamanudur: "1"
@@ -42,7 +42,7 @@ sources:
       Orlof: "0"
       Stettarfelag: "0"
       Annad: "0"
-      MotframlagLifeyrissjodur: "0"
+      MotframlagLifeyrissjodur: "0,0"
       OkutaekjastyrkurUtan: "0"
       IdgjaldSlysatryggingSjomanna: "0"
     mapping:
