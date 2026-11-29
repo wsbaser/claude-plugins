@@ -205,15 +205,23 @@ def run_dry_run(workdir: Path, env: str, timeout: int = 120, environ: Mapping = 
     return ok
 
 
-def check_log(log_text: str, script_path: Path) -> list:
-    """Errors that make a dry-run log unusable for the page (malformed, failed, or stale)."""
-    lines = log_text.splitlines()
+def check_log_structure(log_text: str) -> list:
+    """Errors for a log that is not a dry-run log or did not succeed (no script comparison)."""
+    lines = log_text.splitlines() if isinstance(log_text, str) else []
     if not lines or lines[0] != "seed dry run":
         return [f"{LOG_NAME} is not a seed dry-run log; run scripts/seed.py <workdir> --env <url|local> --dry-run"]
-    errors = []
     results = [l for l in lines if l.startswith("result: ")]
     if not results or results[-1] != "result: ok" or lines[-1] != "result: ok":
-        errors.append(FAILED_ERROR)
+        return [FAILED_ERROR]
+    return []
+
+
+def check_log(log_text: str, script_path: Path) -> list:
+    """Errors that make a dry-run log unusable for the page (malformed, failed, or stale)."""
+    errors = check_log_structure(log_text)
+    if errors and errors[0].startswith(f"{LOG_NAME} is not"):
+        return errors
+    lines = log_text.splitlines()
     shas = [l[len("sha256: "):] for l in lines if l.startswith("sha256: ")]
     try:
         current = sha256_of(script_path)

@@ -149,13 +149,46 @@ def seed_log_path(base_dir):
     return Path(base_dir) / seed.LOG_NAME
 
 
+def embedded_seed_log(d, base_dir):
+    """The how.seedLog of a page that was already built (run data extracted from a published page),
+    when there is no local script and log to check instead. None otherwise."""
+    log = (d.get("how") or {}).get("seedLog") if isinstance(d.get("how"), dict) else None
+    if not isinstance(log, dict):
+        return None
+    if base_dir is not None:
+        cfg = d["data"]["seed"]
+        try:
+            local = seed.resolve_script(base_dir, cfg.get("script")).is_file() or seed_log_path(base_dir).is_file()
+        except ValueError:
+            local = False
+        if local:
+            return None
+    return log
+
+
+def check_embedded_seed_log(d):
+    """The script is not here to compare against, but the log must still be a passing one and hold no secrets."""
+    text = d["how"]["seedLog"].get("text")
+    if not isinstance(text, str):
+        return ["how.seedLog.text must be the seed dry-run log"]
+    errors = seed.check_log_structure(text)
+    for pat, what in SECRETS:
+        m = pat.search(text)
+        if m:
+            errors.append(f"looks like a {what} in the embedded seed log (how.seedLog); rebuild the page from a clean dry run: {m.group(0)[:24]}…")
+    return errors
+
+
 def check_seed(d, base_dir):
-    """data.seed needs a passing, current dry-run log next to the run data. Returns errors."""
+    """data.seed needs a passing, current dry-run log next to the run data, or (on run data taken
+    from a published page) a passing embedded how.seedLog. Returns errors."""
     cfg = (d.get("data") or {}).get("seed") if isinstance(d.get("data"), dict) else None
     if cfg is None:
         return []
     if not isinstance(cfg, dict):
         return ["data.seed must be an object"]
+    if embedded_seed_log(d, base_dir) is not None:
+        return check_embedded_seed_log(d)
     if base_dir is None:
         return ["data.seed needs the run-data file's location"]
     try:
@@ -325,7 +358,7 @@ def build(data, out_path, published=(), base_dir=None):
             print(f"error: {e}")
         return False
     page = data
-    if isinstance((data.get("data") or {}).get("seed"), dict):
+    if isinstance((data.get("data") or {}).get("seed"), dict) and embedded_seed_log(data, base_dir) is None:
         # The log goes into the page only; the caller's run data stays as written.
         page = dict(data)
         page["how"] = dict(data.get("how") or {})

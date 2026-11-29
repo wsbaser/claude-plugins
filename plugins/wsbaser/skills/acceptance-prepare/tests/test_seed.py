@@ -390,6 +390,81 @@ class BuildSide(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+EXTRACT_PY = helpers.SKILL_DIR.parent / "acceptance-verify" / "scripts" / "extract.py"
+
+
+def published_run_data(tmp):
+    """Build a seeded family page in <tmp>/prep, extract its run data the way acceptance-verify does
+    into <tmp>/verify, and return that run data."""
+    prep, verify = Path(tmp) / "prep", Path(tmp) / "verify"
+    prep.mkdir()
+    make_workdir(prep)
+    ok, log = dry_run(prep)
+    assert ok, log
+    code, out = build(prep)
+    assert code == 0, out
+    proc = subprocess.run([sys.executable, str(EXTRACT_PY), str(prep / "out.html"), str(verify)],
+                          capture_output=True, text=True, encoding="utf-8")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return json.loads((verify / "run-data.json").read_text(encoding="utf-8")), verify
+
+
+def rebuild(data, out_dir):
+    """build.build without base_dir, as acceptance-verify's finish.py calls it. Returns (ok, output)."""
+    import build as build_mod
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ok = build_mod.build(data, Path(out_dir) / "rebuilt.html")
+    return ok, buf.getvalue()
+
+
+class EmbeddedSeedLog(unittest.TestCase):
+    """A published page's run data carries the log in how.seedLog; acceptance-verify rebuilds from it."""
+
+    def test_rebuild_from_published_page_without_base_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, verify = published_run_data(tmp)
+            self.assertIn("result: ok", data["how"]["seedLog"]["text"])
+            ok, out = rebuild(data, verify)
+            self.assertTrue(ok, out)
+            html = (verify / "rebuilt.html").read_text(encoding="utf-8")
+        self.assertIn('"seedLog"', html)
+        self.assertIn("seed dry run", html)
+
+    def test_embedded_failed_log_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, verify = published_run_data(tmp)
+            log = data["how"]["seedLog"]
+            log["text"] = log["text"].replace("result: ok", "result: failed")
+            ok, out = rebuild(data, verify)
+        self.assertFalse(ok, out)
+        self.assertIn("seed dry run failed", out)
+
+    def test_embedded_log_with_bearer_token_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, verify = published_run_data(tmp)
+            log = data["how"]["seedLog"]
+            log["text"] = log["text"].replace("> seed (exit 0)",
+                                              "> seed (exit 0)\n  Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123")
+            ok, out = rebuild(data, verify)
+        self.assertFalse(ok, out)
+        self.assertIn("bearer token", out)
+        self.assertIn("how.seedLog", out)
+
+    def test_embedded_log_not_a_log_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data, verify = published_run_data(tmp)
+            data["how"]["seedLog"]["text"] = "hello\nresult: ok\n"
+            ok, out = rebuild(data, verify)
+        self.assertFalse(ok, out)
+        self.assertIn("is not a seed dry-run log", out)
+
+    def test_no_base_dir_and_no_embedded_log_still_refused(self):
+        d = helpers.load("family-seeded")
+        import build as build_mod
+        self.assertIn("data.seed needs the run-data file's location", build_mod.validate(d)[0])
+
+
 class Template(unittest.TestCase):
     def test_template_renders_seed_log(self):
         js = (helpers.SKILL_DIR / "assets" / "template.js.txt").read_text(encoding="utf-8")
