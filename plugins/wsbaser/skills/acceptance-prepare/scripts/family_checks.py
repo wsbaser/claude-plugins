@@ -38,3 +38,55 @@ def check_layers(d):
         elif layer not in LAYERS:
             errors.append(f"step {sid}: layer '{layer}' is not one of api, ui, sql")
     return errors, warnings
+
+
+_NUMERIC = re.compile(r"^[-+]?\d[\d.,]*$")
+_UNIT = re.compile(r"(%|kr|isk)$", re.IGNORECASE)
+
+
+def is_numeric(text):
+    """True for amounts such as '186 444', '4 %', '1.234,5', '-5', '113952 kr'."""
+    if not isinstance(text, str):
+        return False
+    t = text.replace(" ", " ").strip(" ")
+    t = _UNIT.sub("", t).strip(" ")
+    t = t.replace(" ", "")
+    return bool(_NUMERIC.match(t))
+
+
+def _blank(o):
+    return not isinstance(o, str) or not o.strip()
+
+
+def check_oracles(d):
+    errors, warnings = [], []
+    fields = {}
+    for g in (d.get("data") or {}).get("groups", []):
+        for f in g.get("fields", []):
+            if isinstance(f, dict) and "k" in f:
+                fields[f["k"]] = f
+    family = is_family(d)
+    for r in (d.get("key") or {}).get("rows", []):
+        sid = r.get("step")
+        row_oracle = r.get("oracle")
+        bad = "oracle" in r and _blank(row_oracle)
+        items = [c for c in r.get("items", []) if isinstance(c, dict)]
+        for c in items:
+            if "oracle" in c and _blank(c["oracle"]):
+                bad = True
+        if bad:
+            errors.append(f"key row '{sid}': oracle must be a non-empty string")
+            continue
+        if not family:
+            continue
+        for c in items:
+            if c.get("oracle") or row_oracle:
+                continue
+            if c.get("v"):
+                numeric = is_numeric(str((fields.get(c["v"]) or {}).get("value", "")))
+            else:
+                numeric = is_numeric(c.get("text"))
+            if numeric:
+                warnings.append(f"key row '{sid}': numeric Expect without oracle")
+                break
+    return errors, warnings

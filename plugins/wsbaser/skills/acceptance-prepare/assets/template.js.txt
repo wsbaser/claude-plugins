@@ -106,10 +106,11 @@
   }
 
   // Expected results
-  function keyCell(c) {
+  function orcTag(c, r) { var o = c.oracle || (r && r.oracle); return o ? ' <span class="orc">oracle: ' + esc(o) + '</span>' : ''; }
+  function keyCell(c, r) {
     var v = c.v ? val(c.v) : '';
     var shown = c.v ? (v ? esc(v) : '<span class="t missing">' + esc(shortLabel[c.v] || c.v) + '?</span>') : fill(c.text || '');
-    return '<span class="acc-cell">' + shown + '</span>' + (c.why ? ' <span class="src ' + (c.tag || 'def') + '">' + fill(c.why) + '</span>' : '');
+    return '<span class="acc-cell">' + shown + '</span>' + (c.why ? ' <span class="src ' + (c.tag || 'def') + '">' + fill(c.why) + '</span>' : '') + orcTag(c, r);
   }
   function renderKey() {
     if (!key.length) return;
@@ -119,7 +120,7 @@
       '<div class="tbl-wrap key-wrap"><table class="dt key"><thead><tr><th>Step</th><th>' + esc(D.key.contextHead || 'Context') + '</th>' +
       cols.map(function (c) { return '<th>' + fill(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       key.map(function (r) { return '<tr><td class="mono"><a href="#" data-go="' + r.step + '">' + r.step + '</a></td><td>' + fill(r.context) + '</td>' +
-        r.items.map(function (c) { return '<td>' + keyCell(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>';
+        r.items.map(function (c) { return '<td>' + keyCell(c, r) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>';
     $('key-inner').innerHTML = h;
     paintSvg($('key-inner'));
   }
@@ -129,6 +130,7 @@
       r.items.map(function (c, i) {
         var v = c.v ? val(c.v) : '';
         var big = c.v ? (v ? '<td class="big">' + esc(v) + '</td>' : '<td class="big missing">' + esc(shortLabel[c.v] || c.v) + '?</td>') : '<td class="big">' + fill(c.text || '') + '</td>';
+        big = big.replace('</td>', orcTag(c, r) + '</td>');
         return '<tr><td>' + fill(cols[i] || '') + '</td>' + big + '<td>' + (c.why ? '<span class="src ' + (c.tag || 'def') + '">' + fill(c.why) + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>';
   }

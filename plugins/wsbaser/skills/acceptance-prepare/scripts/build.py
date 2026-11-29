@@ -78,7 +78,7 @@ def validate(d, out_dir=None, published=()):
             if d.get("ac") and a not in d["ac"]:
                 errors.append(f"step {s['id']}: ac '{a}' is not in ac")
 
-    for check in (family_checks.check_scope, family_checks.check_layers):
+    for check in (family_checks.check_scope, family_checks.check_layers, family_checks.check_oracles):
         e, w = check(d)
         errors.extend(e)
         warnings.extend(w)

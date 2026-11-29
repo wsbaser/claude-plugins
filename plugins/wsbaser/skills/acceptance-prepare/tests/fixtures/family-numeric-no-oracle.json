@@ -1,0 +1,111 @@
+{
+  "meta": {
+    "ticket": "payroll:monthly-preview",
+    "ticketUrl": "",
+    "title": "Monthly payroll preview",
+    "sliceLabel": "FE + BE",
+    "scope": "family",
+    "family": "payroll:monthly-preview",
+    "appBase": "https://dev.example.com",
+    "alias": "",
+    "storageKey": "payroll-monthly-preview"
+  },
+  "domain": {
+    "figures": [
+      {
+        "h": "From gross to net",
+        "html": "<figure class=\"fig\"><div class=\"fig-scroll\"><svg class=\"dg dg-run\" role=\"img\" aria-label=\"Before and now\" viewBox=\"0 0 1040 300\"><rect x=\"10\" y=\"10\" width=\"100\" height=\"40\"/></svg></div><figcaption>Gross pay becomes net pay.</figcaption></figure>"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "t": "Calculate",
+      "d": "Check each layer."
+    }
+  ],
+  "steps": [
+    {
+      "id": "0.1",
+      "ph": 0,
+      "t": "Request the preview",
+      "ac": [
+        "AC1"
+      ],
+      "layer": "api",
+      "d": "Call the preview endpoint for the employee.",
+      "e": "200 OK with a gross pay of 600000.",
+      "b": "The API is the source of the numbers.",
+      "expect": {
+        "model": {
+          "gross": 600000,
+          "tax": 120000
+        },
+        "oracle": "rsk-2026#600000-4-100"
+      }
+    },
+    {
+      "id": "0.2",
+      "ph": 0,
+      "t": "Read the stored result",
+      "ac": [
+        "AC1"
+      ],
+      "layer": "sql",
+      "d": "Query the preview row.",
+      "e": "The stored gross is 600000.",
+      "b": "The database must hold what the API returned."
+    },
+    {
+      "id": "0.3",
+      "ph": 0,
+      "t": "See it on screen",
+      "ac": [
+        "AC2"
+      ],
+      "layer": "ui",
+      "d": "Open the preview screen.",
+      "e": "The screen shows 600000.",
+      "b": "The clerk reads the screen.",
+      "check": "0.3"
+    }
+  ],
+  "key": {
+    "tab": "Expected amounts",
+    "title": "Answer sheet",
+    "cols": [
+      "Gross"
+    ],
+    "colAc": [
+      "AC2"
+    ],
+    "rows": [
+      {
+        "step": "0.3",
+        "context": "Employee A",
+        "items": [
+          {
+            "text": "600000",
+            "tag": "exc",
+            "why": "gross from the rate table"
+          }
+        ]
+      }
+    ]
+  },
+  "ac": {
+    "AC1": [
+      "The preview is stored as calculated",
+      [
+        "0.1",
+        "0.2"
+      ]
+    ],
+    "AC2": [
+      "The screen shows the calculated amount",
+      [
+        "0.3"
+      ]
+    ]
+  }
+}
