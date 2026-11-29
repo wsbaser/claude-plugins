@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import family_checks  # noqa: E402
+import seed  # noqa: E402
 import why  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "template.html"
@@ -33,7 +34,7 @@ def strings(node):
             yield from strings(v)
 
 
-def validate(d, out_dir=None, published=()):
+def validate(d, out_dir=None, published=(), base_dir=None):
     errors, warnings = [], []
     for k in ("meta", "phases", "steps"):
         if k not in d:
@@ -140,7 +141,39 @@ def validate(d, out_dir=None, published=()):
         for pat, what in SECRETS:
             if pat.search(text):
                 errors.append(f"looks like a {what} in the run data; redact it (the page is shareable): {pat.search(text).group(0)[:24]}…")
+    errors.extend(check_seed(d, base_dir))
     return errors, sorted(set(warnings))
+
+
+def seed_log_path(base_dir):
+    return Path(base_dir) / seed.LOG_NAME
+
+
+def check_seed(d, base_dir):
+    """data.seed needs a passing, current dry-run log next to the run data. Returns errors."""
+    cfg = (d.get("data") or {}).get("seed") if isinstance(d.get("data"), dict) else None
+    if cfg is None:
+        return []
+    if not isinstance(cfg, dict):
+        return [seed.ESCAPE_ERROR]
+    if base_dir is None:
+        return ["data.seed needs the run-data file's location"]
+    try:
+        script = seed.resolve_script(base_dir, cfg.get("script"))
+    except ValueError as e:
+        return [str(e)]
+    if not script.is_file():
+        return [f"data.seed.script '{cfg['script']}' not found"]
+    log = seed_log_path(base_dir)
+    if not log.is_file():
+        return [f"data.seed has no {seed.LOG_NAME} next to run-data.json; run scripts/seed.py <workdir> --env <url|local> --dry-run"]
+    text = log.read_text(encoding="utf-8", errors="replace")
+    errors = seed.check_log(text, script)
+    for pat, what in SECRETS:
+        m = pat.search(text)
+        if m:
+            errors.append(f"looks like a {what} in {seed.LOG_NAME}; the seed script prints it, so stop it printing that and run the dry run again: {m.group(0)[:24]}…")
+    return errors
 
 
 STATUSES = {"pass", "fail", "blocked", "skip", "manual"}
@@ -284,14 +317,21 @@ def build(data, out_path, published=(), base_dir=None):
         for e in domain_errors:
             print(f"error: {e}")
         return False
-    errors, warnings = validate(data, out_path.resolve().parent, published)
+    errors, warnings = validate(data, out_path.resolve().parent, published, base_dir=base_dir)
     for w in warnings:
         print(f"warning: {w}")
     if errors:
         for e in errors:
             print(f"error: {e}")
         return False
-    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    page = data
+    if isinstance((data.get("data") or {}).get("seed"), dict):
+        # The log goes into the page only; the caller's run data stays as written.
+        page = dict(data)
+        page["how"] = dict(data.get("how") or {})
+        page["how"]["seedLog"] = {"script": data["data"]["seed"]["script"],
+                                  "text": seed_log_path(base_dir).read_text(encoding="utf-8", errors="replace")}
+    payload = json.dumps(page, ensure_ascii=False).replace("</", "<\\/")
     html = TEMPLATE.read_text(encoding="utf-8")
     html = html.replace("__TITLE__", f"{data['meta']['ticket']} Acceptance Run")
     # The page script lives in a .txt file so code formatters leave it alone.

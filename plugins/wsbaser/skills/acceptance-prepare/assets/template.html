@@ -432,6 +432,9 @@ table.chk { border-collapse: collapse; font-size: var(--fs-sm); width: 100%; }
 .conf { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 7px; white-space: nowrap; background: var(--hover); color: var(--muted); }
 .conf.high { background: var(--pass-soft); color: var(--pass); }
 .conf.low { background: var(--warn-soft); color: var(--warn); }
+#how-seed { margin-top: 16px; }
+#how-seed[hidden] { display: none; }
+pre.seed-log { margin: 0; max-height: 360px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--hover); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; white-space: pre; tab-size: 4; }
 pre.diff { margin: 0; max-height: 320px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; white-space: pre; tab-size: 4; }
 pre.diff { padding: 6px 0; }
 pre.diff > span { display: block; padding: 0 12px; min-width: max-content; }
@@ -636,6 +639,7 @@ ol.acts .verb { font-family: var(--font-mono); font-size: 11px; color: var(--mut
       <div class="doc-inner" id="how-diagrams"></div>
       <div class="sec" id="how-devs"><h2>Where the build differs from the ticket</h2><div class="callouts" id="dev-list"></div></div>
     </div>
+    <div class="sec" id="how-seed" hidden><h2>Seed dry run</h2><p class="cap">Test data created and removed again by <code id="how-seed-script"></code> before this page was built.</p><pre class="seed-log" id="how-seed-log"></pre></div>
   </section>
 
   <section class="view doc" id="v-sign" role="tabpanel" hidden>

@@ -152,6 +152,13 @@
     var devs = D.how.deviations || [];
     $('dev-list').innerHTML = devs.length ? devs.map(function (d) { return '<p class="callout"><b>' + esc(d.title) + '.</b> ' + fill(d.html) + '</p>'; }).join('') : '<p class="cap">No differences found between the ticket and the build.</p>';
     paintSvg($('how-diagrams'));
+    // The seed dry-run log is plain text: set as text, so braces are never token-filled.
+    var seedLog = D.how.seedLog;
+    $('how-seed').hidden = !seedLog;
+    if (seedLog) {
+      $('how-seed-script').textContent = seedLog.script || '';
+      $('how-seed-log').textContent = seedLog.text || '';
+    }
   }
   function paintSvg(root) {
     (root || document).querySelectorAll('svg [data-t]').forEach(function (el) {

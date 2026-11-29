@@ -112,6 +112,20 @@ Below the figures come two columns of cards. `main` carries the narrative (probl
 }
 ```
 
+### data.seed (optional)
+
+```json
+"data": { "seed": { "script": "seed.py", "note": "Creates two employees for the run" } }
+```
+
+`script` is a path relative to the folder holding the run data (the workdir); an absolute path or one that leaves the workdir is an error. The script's contract:
+
+- It is run as `python <script> seed` or `python <script> cleanup`, with cwd = the workdir and these environment variables: `ACCEPTANCE_BASE` (environment URL), `ACCEPTANCE_ALIAS` (tenant, when set), `ACCEPTANCE_USER`, `ACCEPTANCE_PASSWORD`, `ACCEPTANCE_SUFFIX` (a short unique tag to put in the names of what it creates).
+- `seed` prints one line `CREATED <json>` per record, as soon as it has created it (so a failure or timeout part-way still leaves a list to clean up).
+- `cleanup` reads a JSON array of those records from stdin, in reverse creation order, and deletes them.
+
+Before building, run `python scripts/seed.py <workdir> --env <url|local> --dry-run [--timeout SECONDS]` (default 120 s per step; `local` uses `ACCEPTANCE_BASE` from the environment). It seeds, always cleans up whatever was created, and writes `<workdir>/seed-dryrun.log`. The log records the script's sha256 and says only `env: local` or `env: remote`; the URL, tenant, login and password are replaced in every captured line. `build.py` refuses the page when the log is missing, says `result: failed`, contains a token, or the script changed since the dry run; otherwise the log is shown under "How it works".
+
 Every token used anywhere must be a field here. `value` is the prefilled value found in the environment (empty when unknown); `short` is what a missing value reads like inside steps. Give a group a `table` when its fields form a grid; without one the fields render as label/input rows.
 
 ## key
