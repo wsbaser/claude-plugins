@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,13 +88,30 @@ class BuildWithFile(unittest.TestCase):
             html = (Path(tmp) / "out.html").read_text(encoding="utf-8")
         self.assertIn("Gross pay becomes net pay.", html)
 
+    def _cli(self, tmp):
+        """Run build.py on the family-why-file fixture in tmp; return (code, stdout, stderr)."""
+        shutil.copy(helpers.FIXTURES / "family-why-file.json", Path(tmp) / "run.json")
+        proc = subprocess.run(
+            [sys.executable, str(helpers.SCRIPTS / "build.py"), str(Path(tmp) / "run.json"), str(Path(tmp) / "out.html")],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def _assert_one_clean_error(self, code, out, err):
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(len([l for l in out.splitlines() if l.startswith("error: domain.file")]), 1, out)
+        self.assertNotIn("Traceback", out + err)
+
     def test_missing_why_file_is_one_error_line(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code, out = helpers.run_build("family-why-file", tmp)
-        self.assertEqual(code, 1)
-        lines = [l for l in out.splitlines() if l.startswith("error: domain.file")]
-        self.assertEqual(len(lines), 1, out)
-        self.assertNotIn("Traceback", out)
+            self._assert_one_clean_error(*self._cli(tmp))
+
+    def test_why_file_without_block_is_one_error_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "why-good.md").write_text("# prose only\n", encoding="utf-8")
+            code, out, err = self._cli(tmp)
+            self._assert_one_clean_error(code, out, err)
+            self.assertIn("no ```json domain block", out)
 
 
 if __name__ == "__main__":
