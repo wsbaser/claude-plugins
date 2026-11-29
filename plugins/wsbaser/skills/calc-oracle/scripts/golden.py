@@ -33,15 +33,15 @@ def parse_case_id(id):
     source, year = left.rsplit("-", 1)
     if not re.fullmatch(r"[0-9]{4}", year):
         raise ValueError(f"bad case id {id!r}: rate year {year!r} is not four digits")
-    if not re.match(SOURCE_ID_RE, source):
+    if not re.fullmatch(SOURCE_ID_RE, source):
         raise ValueError(f"bad case id {id!r}: source {source!r} does not match {SOURCE_ID_RE}")
-    if not re.match(KEY_RE, key):
+    if not re.fullmatch(KEY_RE, key):
         raise ValueError(f"bad case id {id!r}: key {key!r} does not match {KEY_RE}")
     return source, int(year), key
 
 
 def is_result_path(p):
-    return isinstance(p, str) and _RESULT_PATH_RE.match(p) is not None
+    return isinstance(p, str) and _RESULT_PATH_RE.fullmatch(p) is not None
 
 
 def round_krona(v):
@@ -58,7 +58,7 @@ def _is_int(v):
 
 
 def _real_date(s):
-    if not (isinstance(s, str) and _DATE_RE.match(s)):
+    if not (isinstance(s, str) and _DATE_RE.fullmatch(s)):
         return False
     try:
         datetime.date.fromisoformat(s)
@@ -122,7 +122,7 @@ def validate_case(case):
             errs.append(f"source {case['source']!r} does not match id source {parsed[0]!r}")
         if "rateYear" in case and parsed[1] != case["rateYear"]:
             errs.append(f"rateYear {case['rateYear']!r} does not match id year {parsed[1]}")
-    if "source" in case and not (isinstance(case["source"], str) and re.match(SOURCE_ID_RE, case["source"])):
+    if "source" in case and not (isinstance(case["source"], str) and re.fullmatch(SOURCE_ID_RE, case["source"])):
         errs.append("source must match " + SOURCE_ID_RE)
     if "sourceRef" in case and not (isinstance(case["sourceRef"], str) and case["sourceRef"]):
         errs.append("sourceRef must be a non-empty str")

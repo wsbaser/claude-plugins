@@ -94,5 +94,17 @@ class Golden(unittest.TestCase):
         self.assertNotEqual(a, input_hash({"a": 2}))
 
 
+    def test_trailing_newline_is_rejected(self):
+        with self.assertRaises(ValueError):
+            parse_case_id("rsk-2026#abc\n")
+        self.assertFalse(is_result_path("Totals.Tax\n"))
+        bad = copy.deepcopy(CASE)
+        bad["source"], bad["id"] = "rsk\n", "rsk\n-2026#600000-4-100"
+        self.assertTrue(validate_case(bad))
+        bad = copy.deepcopy(CASE)
+        bad["retrievedAt"] = "2026-11-29\n"
+        self.assertTrue(any("retrievedAt" in e for e in validate_case(bad)))
+
+
 if __name__ == "__main__":
     unittest.main()

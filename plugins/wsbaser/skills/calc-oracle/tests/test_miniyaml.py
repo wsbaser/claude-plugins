@@ -1,12 +1,13 @@
 import pathlib
 import sys
+import tempfile
 import unittest
 from decimal import Decimal
 
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 
-from miniyaml import YamlError, load  # noqa: E402
+from miniyaml import YamlError, load, load_file  # noqa: E402
 
 
 class MiniYaml(unittest.TestCase):
@@ -50,6 +51,13 @@ class MiniYaml(unittest.TestCase):
     def test_bool_and_quoted_stay_strings(self):
         doc = load('a: true\nb: "true"\nc: "12"\nd: false\ne: null\n')
         self.assertEqual(doc, {"a": True, "b": "true", "c": "12", "d": False, "e": None})
+
+
+    def test_load_file_strips_a_bom(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "oracle.yaml"
+            path.write_bytes(b"\xef\xbb\xbfmodule: payroll\n")
+            self.assertEqual(load_file(path), {"module": "payroll"})
 
 
 if __name__ == "__main__":

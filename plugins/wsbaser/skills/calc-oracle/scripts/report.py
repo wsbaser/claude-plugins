@@ -23,7 +23,7 @@ def _decision_rows(decisions):
     return rows
 
 
-def render_reconciliation(oracle, results, decisions, write, today):
+def render_reconciliation(oracle, results, decisions, collisions, write, today):
     sources = oracle.get("sources", [])
     pure = oracle.get("pureCore") or {}
     pure_text = ".".join(str(pure[k]) for k in ("type", "method") if pure.get(k)) or "none"
@@ -51,6 +51,18 @@ def render_reconciliation(oracle, results, decisions, write, today):
     if undoc:
         out += ["Check the driver before trusting these (design §8c item 6).", ""]
         out += _table(["Cases", "Path", "Kept", "Others", "Reason"], _decision_rows(undoc))
+    else:
+        out.append("None.")
+
+    out += ["", "## Input collisions", ""]
+    if collisions:
+        out += ["One source gave different values for cases the input model cannot tell apart, "
+                "so they were not reconciled. Extend the input model or the template to carry "
+                "the difference.", ""]
+        out += _table(["Source", "Path", "Cases"],
+                      [(c["source"], c["path"],
+                        ", ".join(f"{x['caseId']}={x['value']}" for x in c["cases"]))
+                       for c in collisions])
     else:
         out.append("None.")
 

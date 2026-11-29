@@ -49,7 +49,7 @@ A note on the source or row:
 {"note": "Calculator rounds the credit before applying it"}
 ```
 
-A reconciliation decision, recorded when two sources differ for one input; the tie-breaker's value is kept:
+A reconciliation decision, recorded when two sources differ for one input; the tie-breaker's value is kept. Only cases of different sources are reconciled: when one source has several cases with the same input and different values (the input model cannot tell them apart), they keep their own values and `reconciliation.md` lists them under "Input collisions". A duplicate case id within a source fails that source.
 
 ```json
 {

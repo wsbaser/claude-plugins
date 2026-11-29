@@ -61,6 +61,10 @@ def m_no_rate_year(o):
     del o["sources"][0]["grid"]["rateYear"]
 
 
+def m_empty_grid(o):
+    o["sources"][0]["grid"] = {}
+
+
 def m_disagree(o):
     o["knownDisagreements"][0]["sources"] = ["rsk", "ghost"]
 
@@ -82,6 +86,7 @@ class CheckOracleTests(unittest.TestCase):
             ("str expected", m_str_expected, "sources[1].rows[0].expected.Totals.Tax"),
             ("no rateYear", m_no_rate_year, "sources[0]"),
             ("disagreement source", m_disagree, "knownDisagreements[0].sources"),
+            ("empty grid", m_empty_grid, "sources[0].grid"),
         ]
         for name, mutate, path in cases:
             with self.subTest(name):

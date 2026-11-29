@@ -55,7 +55,7 @@ def _scalar(v):
 
 
 def _real_date(s):
-    if not (isinstance(s, str) and _DATE_RE.match(s)):
+    if not (isinstance(s, str) and _DATE_RE.fullmatch(s)):
         return False
     try:
         datetime.date.fromisoformat(s)
@@ -160,7 +160,7 @@ def _http(e, p, s, golden_dir):
         e.keys(rp, req, REQUEST_KEYS, ("method", "url", "encoding"))
         if "method" in req and req["method"] != "POST":
             e.add(f"{rp}.method", "must be POST")
-        if "url" in req and not (isinstance(req["url"], str) and re.match(r"^https://[^\s/]+\S*$", req["url"])):
+        if "url" in req and not (isinstance(req["url"], str) and re.fullmatch(r"https://[^\s/]+\S*", req["url"])):
             e.add(f"{rp}.url", "must be an https URL")
         if "encoding" in req and req["encoding"] not in ("form-urlencoded", "multipart"):
             e.add(f"{rp}.encoding", "must be form-urlencoded or multipart")
@@ -202,6 +202,8 @@ def _http(e, p, s, golden_dir):
     grid_ok = rows_ok = True
     if grid is not None:
         if e.is_map(f"{p}.grid", grid):
+            if not grid:
+                e.add(f"{p}.grid", "must be a non-empty mapping")
             for k, v in grid.items():
                 if not (isinstance(v, list) and v):
                     e.add(f"{p}.grid.{k}", "must be a non-empty list")
@@ -243,7 +245,7 @@ def _worked(e, p, s, golden_dir):
             continue
         e.keys(rp, r, WORKED_ROW_KEYS, ("key", "sourceRef", "retrievedAt", "vars", "expected"))
         if "key" in r:
-            if not (isinstance(r["key"], str) and re.match(KEY_RE, r["key"])):
+            if not (isinstance(r["key"], str) and re.fullmatch(KEY_RE, r["key"])):
                 e.add(f"{rp}.key", f"must match {KEY_RE}")
             elif r["key"] in seen:
                 e.add(f"{rp}.key", "duplicate key")
@@ -322,7 +324,7 @@ def check(oracle, golden_dir=None):
                 continue
             sid = s.get("id")
             if "id" in s:
-                if not (isinstance(sid, str) and re.match(SOURCE_ID_RE, sid)):
+                if not (isinstance(sid, str) and re.fullmatch(SOURCE_ID_RE, sid)):
                     e.add(f"{p}.id", f"must match {SOURCE_ID_RE}")
                 elif sid in ids:
                     e.add(f"{p}.id", f"duplicate source id {sid!r}")

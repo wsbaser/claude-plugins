@@ -35,5 +35,22 @@ class JsonIo(unittest.TestCase):
             self.assertEqual(load_file(p), {"z": "ö", "a": Decimal("1.5")})
 
 
+    def test_write_file_is_atomic_and_leaves_no_tmp(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "x.json"
+            write_file(path, {"a": 1})
+            before = path.read_bytes()
+            with self.assertRaises(ValueError):
+                write_file(path, {"a": Decimal("NaN")})
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(sorted(p.name for p in pathlib.Path(d).iterdir()), ["x.json"])
+
+    def test_load_file_strips_a_bom(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / "x.json"
+            path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1.5}')
+            self.assertEqual(load_file(path), {"a": Decimal("1.5")})
+
+
 if __name__ == "__main__":
     unittest.main()

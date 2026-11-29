@@ -297,4 +297,4 @@ def load(text):
 
 
 def load_file(path):
-    return load(pathlib.Path(path).read_text(encoding="utf-8"))
+    return load(pathlib.Path(path).read_text(encoding="utf-8-sig"))

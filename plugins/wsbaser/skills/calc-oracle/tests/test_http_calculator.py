@@ -15,7 +15,7 @@ import jsonio  # noqa: E402
 import miniyaml  # noqa: E402
 from golden import round_krona, validate_case  # noqa: E402
 from http_calculator import (drive, fetch_location, fixture_path, parse_isk,  # noqa: E402
-                             parse_location)
+                             parse_location, record)
 
 FIX = HERE / "fixtures"
 PACK = FIX / "pack" / "Golden"
@@ -68,6 +68,9 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(parse_isk("1 234 kr."), 1234)
         self.assertEqual(parse_isk("1 234 kr"), 1234)
         self.assertEqual(parse_isk("1.234.567"), 1234567)
+        self.assertEqual(parse_isk("0.035"), Decimal("0.035"))
+        self.assertEqual(parse_isk("-0.125"), Decimal("-0.125"))
+        self.assertEqual(parse_isk("1234.567"), Decimal("1234.567"))
         for bad in ("", "abc", " kr", "1,2,3", "1.2.3,4.5"):
             with self.assertRaises(ValueError, msg=bad):
                 parse_isk(bad)
@@ -188,6 +191,42 @@ class DriveTests(unittest.TestCase):
             self.assertEqual(r.cases, [])
             self.assertEqual(len(r.errors), 1)
             self.assertIn("GreiddStadgreidsla", r.errors[0])
+            self.assertIn("not cached", r.errors[0])
+            self.assertEqual(written(golden), [])
+
+    def test_result_without_a_mapped_output_is_not_cached(self):
+        with TempPack() as golden:
+            fake = FakeFetch((302, "/Villa?msg=error"))
+            r = drive(rsk_source(), golden, "2026-12-01", fetch=fake)
+            self.assertEqual(r.cases, [])
+            self.assertEqual(len(r.errors), 1)
+            self.assertIn("missing", r.errors[0])
+            self.assertEqual(written(golden), [])
+            fake = FakeFetch((302, LOCATION))
+            r = drive(rsk_source(), golden, "2026-12-01", fetch=fake)
+            self.assertEqual((r.fetched, r.errors), (1, []))
+            self.assertEqual(len(written(golden)), 1)
+
+    def test_record_does_not_write_a_result_without_mapped_outputs(self):
+        with TempPack() as golden:
+            vars = {"rateYear": 2026, "laun": 600000, "pension": 4, "card": 100}
+            with self.assertRaises(SystemExit) as cm:
+                record(golden / "oracle.yaml", "rsk", vars, "2026-12-01",
+                       fetch=FakeFetch((302, "/Villa?msg=error")))
+            self.assertIn("not cached", str(cm.exception))
+            self.assertEqual(written(golden), [])
+
+    def test_unreadable_fixture_error_names_the_file(self):
+        with TempPack() as golden:
+            shutil.copytree(PACK / "fixtures", golden / "fixtures")
+            FIXTURE_COPY = golden / "fixtures" / "rsk" / FIXTURE_FILE.name
+            FIXTURE_COPY.write_text('{"source": "rsk", "loc', encoding="utf-8")
+
+            def boom(*a, **k): raise AssertionError("fetched")
+            r = drive(rsk_source(), golden, "2026-12-01", fetch=boom)
+            self.assertEqual(r.cases, [])
+            self.assertEqual(len(r.errors), 1)
+            self.assertIn(f"fixtures/rsk/{FIXTURE_FILE.name}", r.errors[0])
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):

@@ -24,7 +24,7 @@ Common: `id`, `kind`, `title` (str), optional `notes: [str]`. `kind` is one of t
 
 | Kind | Keys |
 |---|---|
-| `http-calculator` | `request: {method: POST, url: https URL, encoding: form-urlencoded \| multipart, decimalSeparator?: "." \| ",", delaySeconds?: number >= 0 (default 1), preflight?: {url, fields: [str]}}`, `response: location-query \| json`, `inputTemplate` (path relative to the Golden dir), `key` (template string), `form` (mapping field to scalar or template string), at least one of `grid` (mapping var to non-empty list) / `rows` (list of var mappings), optional `rateYear` (int default), optional `derived` (mapping var to expression), `mapping` (non-empty mapping output name to result path) |
+| `http-calculator` | `request: {method: POST, url: https URL, encoding: form-urlencoded \| multipart, decimalSeparator?: "." \| ",", delaySeconds?: number >= 0 (default 1), preflight?: {url, fields: [str]}}`, `response: location-query \| json`, `inputTemplate` (path relative to the Golden dir), `key` (template string), `form` (mapping field to scalar or template string), at least one of `grid` (non-empty mapping var to non-empty list) / `rows` (list of var mappings), optional `rateYear` (int default), optional `derived` (mapping var to expression), `mapping` (non-empty mapping output name to result path) |
 | `worked-example` | `inputTemplate`, optional `derived`, `rows`: non-empty list of `{key, sourceRef, retrievedAt (YYYY-MM-DD), vars (mapping, must yield rateYear), expected (result path to int), inputTemplate?, notes?: [str]}` |
 | `workbook` | `workbook` (path), `inputs` (mapping), `outputs` (mapping) and `mapping`; accepted, not driven |
 | `reference-model` | `model` (str), `sequences` (path), `mapping`; accepted, not driven (session 12) |

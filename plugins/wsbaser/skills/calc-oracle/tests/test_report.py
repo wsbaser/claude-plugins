@@ -40,8 +40,9 @@ def results(errors=()):
 
 
 class ReportTest(unittest.TestCase):
-    def render(self, res, decisions):
-        return render_reconciliation(ORACLE, res, decisions, WriteReport([], [], [], []), "2026-11-29")
+    def render(self, res, decisions, collisions=()):
+        return render_reconciliation(ORACLE, res, decisions, collisions, WriteReport([], [], [], []),
+                                     "2026-11-29")
 
     def test_report_sections(self):
         text = self.render(results(), [decision(True)])
@@ -67,6 +68,16 @@ class ReportTest(unittest.TestCase):
         errors = text.split("## Errors")[1].split("\n## ")[0]
         self.assertIn("boom \\| x", errors)
         self.assertNotIn("None.", errors)
+
+    def test_input_collisions_section(self):
+        text = self.render(results(), [], [])
+        self.assertIn("None.", text.split("## Input collisions")[1].split("\n## ")[0])
+        coll = {"source": "rsk", "rateYear": 2026, "path": "Totals.Tax",
+                "cases": [{"caseId": "rsk-2026#s0", "value": 1}, {"caseId": "rsk-2026#s50", "value": 2}]}
+        section = self.render(results(), [], [coll]).split("## Input collisions")[1].split("\n## ")[0]
+        self.assertIn("input model cannot tell", section)
+        self.assertIn("| rsk | Totals.Tax | rsk-2026#s0=1, rsk-2026#s50=2 |", section)
+        self.assertNotIn("None.", section)
 
     def test_deterministic(self):
         self.assertEqual(self.render(results(), [decision(True)]),

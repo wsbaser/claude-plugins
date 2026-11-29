@@ -33,7 +33,7 @@ NOT_SELECTED = "skipped: not selected"
 def find_pack(root, module):
     """Return the Golden dir whose oracle.yaml names `module` (case-insensitive)."""
     root = pathlib.Path(root)
-    seen, hits = [], []
+    seen, hits, unreadable = [], [], []
     for dirpath, dirnames, _files in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         d = pathlib.Path(dirpath)
@@ -43,16 +43,23 @@ def find_pack(root, module):
         if not path.is_file():
             continue
         try:
-            name = load_file(path).get("module")
-        except (YamlError, OSError, AttributeError):
+            data = load_file(path)
+        except (YamlError, OSError, UnicodeDecodeError) as e:
+            unreadable.append(f"{path} ({e})")
             continue
-        if isinstance(name, str):
-            seen.append(name)
-            if name.lower() == module.lower():
-                hits.append(d)
+        name = data.get("module") if isinstance(data, dict) else None
+        if not isinstance(name, str):
+            unreadable.append(f"{path} (no module)")
+            continue
+        seen.append(name)
+        if name.lower() == module.lower():
+            hits.append(d)
     if not hits:
-        raise LookupError(f"no oracle for module {module!r}; modules seen: "
-                          f"{', '.join(sorted(seen)) or 'none'}")
+        msg = (f"no oracle for module {module!r}; modules seen: "
+               f"{', '.join(sorted(seen)) or 'none'}")
+        if unreadable:
+            msg += "; unreadable: " + ", ".join(unreadable)
+        raise LookupError(msg)
     if len(hits) > 1:
         raise LookupError(f"module {module!r} is in more than one pack: "
                           + ", ".join(str(h) for h in hits))
@@ -69,9 +76,31 @@ def _drive(source, golden_dir, today, fetch, offline, sleep):
         result = worked_example.drive(source, golden_dir)
     for c in result.cases:
         result.errors.extend(validate_case(c))
+    ids = [c.get("id") for c in result.cases]
+    for cid in sorted({i for i in ids if ids.count(i) > 1}, key=str):
+        result.errors.append(f"duplicate case id {cid} (the key template must tell the var rows apart)")
+    if not result.cases and not result.errors:
+        result.errors.append("no var rows")
     if result.errors:
         result.status = "failed"
     return result
+
+
+def _restore_raw(case):
+    """Undo an earlier reconciliation: each path gets back this case's own value, and only
+    the {note} decisions stay, so reconcile re-derives the rest from raw values."""
+    case = dict(case)
+    expected = dict(case.get("expected") or {})
+    notes = []
+    for d in case.get("decisions") or []:
+        if isinstance(d, dict) and "path" in d:
+            for o in d.get("others") or []:
+                if isinstance(o, dict) and o.get("caseId") == case.get("id") and d["path"] in expected:
+                    expected[d["path"]] = o["value"]
+        else:
+            notes.append(d)
+    case["expected"], case["decisions"] = expected, notes
+    return case
 
 
 def _read_back(golden_dir, source_id):
@@ -83,7 +112,7 @@ def _read_back(golden_dir, source_id):
             if rx.match(p.name):
                 data = jsonio.load_file(p)
                 if isinstance(data, list):
-                    cases.extend(c for c in data if isinstance(c, dict))
+                    cases.extend(_restore_raw(c) for c in data if isinstance(c, dict))
     return sorted(cases, key=lambda c: c.get("id", ""))
 
 
@@ -92,8 +121,22 @@ def _summary(sid, r):
             f"{r.cached} cached, {len(r.errors)} errors")
 
 
+def valid_date(s):
+    """True for a real calendar date written exactly YYYY-MM-DD."""
+    if not (isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s)):
+        return False
+    try:
+        datetime.date.fromisoformat(s)
+    except ValueError:
+        return False
+    return True
+
+
 def run(golden_dir, today, *, offline=False, only=None, fetch=fetch_location, sleep=time.sleep):
     golden_dir = pathlib.Path(golden_dir)
+    if not valid_date(today):
+        print(f"today: {today!r} is not a real YYYY-MM-DD date")
+        return 2
     try:
         oracle = load_file(golden_dir / "oracle.yaml")
     except YamlError as e:
@@ -127,10 +170,10 @@ def run(golden_dir, today, *, offline=False, only=None, fetch=fetch_location, sl
         else:
             all_cases.extend(_read_back(golden_dir, sid))
 
-    cases, decisions = reconcile(all_cases, oracle)
+    cases, decisions, collisions = reconcile(all_cases, oracle)
     write = casefiles.write_case_files(golden_dir, cases, rewrite)
-    text = render_reconciliation(oracle, results, decisions, write, today)
-    (golden_dir / "reconciliation.md").write_text(text, encoding="utf-8")
+    text = render_reconciliation(oracle, results, decisions, collisions, write, today)
+    jsonio.write_text(golden_dir / "reconciliation.md", text)
 
     for sid in ids:
         r = results[sid]
@@ -153,8 +196,8 @@ def main(argv=None):
     if bool(args.golden_dir) == bool(args.module):
         ap.error("give either <golden-dir> or --module <name>")
     today = args.today or datetime.date.today().isoformat()
-    if not re.match(r"^\d{4}-\d{2}-\d{2}$", today):
-        ap.error("--today must be YYYY-MM-DD")
+    if not valid_date(today):
+        ap.error("--today must be a real date, YYYY-MM-DD")
     try:
         golden = pathlib.Path(args.golden_dir) if args.golden_dir else find_pack(args.root, args.module)
     except LookupError as e:

@@ -1,5 +1,6 @@
 """Decimal-safe JSON: numbers with a fraction are read as Decimal and written back as plain numbers."""
 import json
+import os
 import pathlib
 from decimal import Decimal, localcontext
 
@@ -62,9 +63,23 @@ def loads(text):
 
 
 def load_file(path):
-    return loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    return loads(pathlib.Path(path).read_text(encoding="utf-8-sig"))
+
+
+def write_text(path, text):
+    """Write text atomically: a tmp file in the same directory, then os.replace.
+
+    A crash or a full disk leaves the old file (or none), never a truncated one."""
+    path = pathlib.Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def write_file(path, obj):
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(dumps(obj))
+    write_text(path, dumps(obj))
