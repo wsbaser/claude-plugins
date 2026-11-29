@@ -45,6 +45,10 @@ class SkillMdTest(unittest.TestCase):
         self.assertIn("known.json", text)
         self.assertIn(r'<None Include="Golden\cases\*.json;Golden\known.json" '
                       'CopyToOutputDirectory="PreserveNewest" />', text)
+        self.assertIn(r'<None Update="Golden\cases\*.json;Golden\known.json" '
+                      'CopyToOutputDirectory="PreserveNewest" />', text)
+        for s in ("note:", "FAILED", "failed count:", "Assert.Fail"):
+            self.assertIn(s, text)
         self.assertRegex(text, r"## F-<\w+>: <case id> <result path>")
 
     def test_scripts_and_assets_have_no_module_specifics(self):

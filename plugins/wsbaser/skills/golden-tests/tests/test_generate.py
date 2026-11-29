@@ -84,6 +84,9 @@ class CsprojCase(unittest.TestCase):
         self.assertTrue(generate.csproj_has_case_items(csproj(
             '<Content Include="Golden\\**\\*.json"><CopyToOutputDirectory>Always'
             '</CopyToOutputDirectory></Content>')))
+        self.assertTrue(generate.csproj_has_case_items(csproj(
+            '<None Update="Golden\\cases\\*.json;Golden\\known.json" '
+            'CopyToOutputDirectory="PreserveNewest" />')))
         self.assertFalse(generate.csproj_has_case_items(csproj()))
         self.assertFalse(generate.csproj_has_case_items(csproj(CASES_ITEM)))
         self.assertFalse(generate.csproj_has_case_items(csproj(

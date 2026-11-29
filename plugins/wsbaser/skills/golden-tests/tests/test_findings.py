@@ -64,6 +64,20 @@ class BuildCase(Base):
             self.pack, [mismatch(case=KNOWN_CASE, expected=62000, actual=1)])
         self.assertEqual((fs, un, ch), ([], [], []))
 
+    def test_known_changed_on_unrecorded_path_is_an_open_finding(self):
+        k = mismatch(case=KNOWN_CASE, kind=protocol.KNOWN_CHANGED, path="Totals.NetPay",
+                     actual=7, expected=9)
+        fs, un, ch = findings.build_findings(self.pack, [k])
+        self.assertEqual([(f.case_id, f.path, f.actual, f.source) for f in fs],
+                         [(KNOWN_CASE, "Totals.NetPay", 7, "rsk")])
+        self.assertEqual((un, ch), ([], []))
+
+    def test_known_changed_on_recorded_path_stays_changed(self):
+        k = mismatch(case=KNOWN_CASE, kind=protocol.KNOWN_CHANGED, path="Totals.Tax",
+                     actual=5, expected=62000)
+        fs, _, ch = findings.build_findings(self.pack, [k])
+        self.assertEqual((fs, ch), ([], [k]))
+
     def test_unknown_case_in_log_raises(self):
         with self.assertRaisesRegex(ValueError, "rsk-2026#nope"):
             findings.build_findings(self.pack, [mismatch(case="rsk-2026#nope")])
@@ -128,6 +142,19 @@ class MarkKnownCase(Base):
         self.assertEqual(case["known"], ",".join(sorted([a, b])))
         self.assertEqual(pack.load_pack(self.golden).known[CASE],
                          {"Totals.Tax": 113950, "Totals.NetPay": 1})
+
+    def test_second_path_of_known_case_becomes_finding_and_can_be_marked(self):
+        a, b = self._add(mismatch(), mismatch(path="Totals.NetPay", actual=1, expected=462048))
+        findings.mark_known(self.golden, a)
+        pk = pack.load_pack(self.golden)
+        k = mismatch(path="Totals.NetPay", actual=1, expected=462048, kind=protocol.KNOWN_CHANGED)
+        fs, _, ch = findings.build_findings(pk, [k])
+        self.assertEqual(([f.id for f in fs], ch), ([b], []))
+        self.assertEqual(findings.append_new(self.md, pk, fs), (0, 1))
+        findings.mark_known(self.golden, b)
+        cases = jsonio.load_file(self.golden / "cases" / "rsk-2026.json")
+        case = next(c for c in cases if c["id"] == CASE)
+        self.assertEqual(case["known"], ",".join(sorted([a, b])))
 
     def test_mark_known_refuses_unknown_id(self):
         self._add(mismatch())

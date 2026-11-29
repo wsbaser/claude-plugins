@@ -222,17 +222,32 @@ class MutateTest(unittest.TestCase):
         self.assertUntouched()
 
     def test_dotnet_runner_builds_the_command(self):
+        built = mock.Mock(returncode=0, stdout="built\n", stderr="")
         done = mock.Mock(returncode=1, stdout="out\n", stderr="err\n")
-        with mock.patch("subprocess.run", return_value=done) as run:
+        with mock.patch("subprocess.run", side_effect=[built, done]) as run:
             code, out = mutate.dotnet_runner(Path("proj"), "Flt")()
-        cmd = run.call_args[0][0]
-        self.assertEqual(cmd[:2], ["dotnet", "test"])
-        self.assertIn("proj", cmd)
-        self.assertEqual(cmd[cmd.index("--filter") + 1], "Flt")
-        self.assertIn("--no-incremental", cmd)
+        build, test = [c[0][0] for c in run.call_args_list]
+        self.assertEqual(build, ["dotnet", "build", "proj", "--no-incremental"])
+        self.assertEqual(test[:3], ["dotnet", "test", "proj"])
+        self.assertIn("--no-build", test)
+        self.assertEqual(test[test.index("--filter") + 1], "Flt")
+        self.assertNotIn("--no-incremental", test)
         self.assertEqual(code, 1)
         self.assertIn("out", out)
         self.assertIn("err", out)
+
+    def test_dotnet_runner_stops_when_build_fails(self):
+        done = mock.Mock(returncode=1, stdout="error CS1002\n", stderr="")
+        with mock.patch("subprocess.run", return_value=done) as run:
+            code, out = mutate.dotnet_runner(Path("proj"))()
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(code, 1)
+        self.assertIn("error CS1002", out)
+
+    def test_build_broken_recognises_msbuild_and_sdk_errors(self):
+        for s in ("error CS1002", "error MSB3202: x", "error NETSDK1004: y", "Build FAILED"):
+            self.assertTrue(mutate._build_broken(s), s)
+        self.assertFalse(mutate._build_broken("Passed: 3"))
 
 
 if __name__ == "__main__":

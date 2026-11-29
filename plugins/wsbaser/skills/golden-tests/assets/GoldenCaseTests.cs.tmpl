@@ -314,7 +314,12 @@ public class GoldenCaseTests
             lines.Add("NOTE " + caseId + ": " + error.Replace("\r", " ").Replace("\n", " "));
         }
 
-        lines.Should().BeEmpty("\n" + string.Join("\n", lines));
+        // Assert.Fail keeps every line on its own line of the message; FluentAssertions would
+        // wrap the first and last line in "because"/"but found" text and hide them from the parser.
+        if (lines.Count > 0)
+        {
+            Assert.Fail(string.Join("\n", lines));
+        }
     }
 
     [Theory]

@@ -17,7 +17,7 @@ Input: a module name (`/wsbaser:golden-tests <module>`). The golden cases must a
 4. **Run.** `dotnet test "<test project>" --filter GoldenCaseTests` and save the whole output to a file.
 5. **Findings.** `python3 <base>/scripts/findings.py from-log <Golden> --log <file>`. Read the `UNRESOLVED` output first: it is a mapping problem (a result path the calculation does not return), not a finding. Fix the oracle mapping question with the user and file nothing for it. If no suspect shows at all on a first run, check the mapping before trusting the suite (design section 8c item 5). Then, for each new entry in `<Golden>/findings.md`, fill in `Where` by reading the calculation (read-only). `KNOWN CHANGED` output means a known case now returns another value: ask the user whether to remove the marker or re-record.
 6. **Present the findings.** Only when the user accepts one, run `python3 <base>/scripts/findings.py mark-known <Golden> <id>`, then regenerate (step 3) and rerun (step 4).
-7. **Mutation check.** In a clean BE worktree, read the module's income-tax file and pick one numeric bracket threshold. Run `python3 <base>/scripts/mutate.py --file <product file> --find <text> --replace <text> --project <test project> --golden <Golden>`. It prints the verdict and writes `<Golden>/mutation.log`. Report both. The verdict must be `DETECTED` before the tests count as evidence; anything else means the suite cannot see that number (or the run was inconclusive), so say so.
+7. **Mutation check.** In a clean BE worktree, read the file holding the calculation's numeric thresholds and pick one. Run `python3 <base>/scripts/mutate.py --file <product file> --find <text> --replace <text> --project <test project> --golden <Golden>`. It prints the verdict and writes `<Golden>/mutation.log`. Report both. The verdict must be `DETECTED` before the tests count as evidence; anything else means the suite cannot see that number (or the run was inconclusive), so say so.
 8. **Report.** dotnet counts (passed, failed, skipped), the mutation verdict, and the findings with their case ids.
 
 ## Rules
@@ -28,5 +28,5 @@ Input: a module name (`/wsbaser:golden-tests <module>`). The golden cases must a
 - Format only the files you changed.
 - Never run the frontend E2E suite.
 - Invariant tests (L2) are hand-written once per module, not generated.
-- Sequence cases are skipped until session 12; the generator reports how many.
+- Sequence cases are skipped for now; the generator reports how many.
 - `known` markers are set only by `findings.py mark-known`, on the user's say-so.

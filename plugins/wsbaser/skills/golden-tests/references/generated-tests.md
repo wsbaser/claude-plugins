@@ -4,11 +4,19 @@
 
 ## csproj item
 
-The test project needs this item (`generate.py --csproj` warns when it is missing):
+The test project needs this item (`generate.py --csproj` warns when it is missing). In an SDK-style project `None` items already include `*.json`, so update them:
+
+```xml
+<None Update="Golden\cases\*.json;Golden\known.json" CopyToOutputDirectory="PreserveNewest" />
+```
+
+In a non-SDK project (no implicit globbing) use `Include` instead:
 
 ```xml
 <None Include="Golden\cases\*.json;Golden\known.json" CopyToOutputDirectory="PreserveNewest" />
 ```
+
+Failures are raised with `Assert.Fail(string.Join("\n", lines))`, so every protocol line sits on its own line of the xunit message (possibly indented). Do not route them through FluentAssertions: it prepends `because ` to the first line and appends `, but found ...` to the last, which the parser rejects.
 
 ## Namespace
 
@@ -69,15 +77,21 @@ replace: <text>
 baseline failures:
   <kind>|<case id>|<path>
   failed count: <n>
+note:
+  baseline build error or no readable test result; nothing was mutated
 mutated failures:
   ...
+  failed count: <n>
 new failures:
   ...
 revert:
   ok, sha256 <hash>
 final failures:
   ...
+  failed count: <n>
 verdict: <DETECTED | NOT_DETECTED | REVERT_DIFFERS | INCONCLUSIVE>
 ```
+
+`failed count:` appears in the baseline, mutated and final sections. The `note:` section appears only when the baseline is inconclusive (build error or no readable result), and then nothing is mutated. When the restore fails the revert section reads `  FAILED: <err>` (log line `revert:` followed by `  FAILED: <err>`); the verdict is then `REVERT_DIFFERS` and the file may still be mutated. The runner does a forced rebuild (`dotnet build --no-incremental`, then `dotnet test --no-build`) so the mutated source is always compiled; a failed build is `INCONCLUSIVE`.
 
 Exit codes: `DETECTED` 0, `NOT_DETECTED` and `REVERT_DIFFERS` 1, `INCONCLUSIVE` and refusals 2. `DETECTED` means the mutation produced a failure the baseline did not have. `INCONCLUSIVE` means a build error or unreadable result, in the baseline or the mutated run. `REVERT_DIFFERS` means the file or the final run does not match the baseline.

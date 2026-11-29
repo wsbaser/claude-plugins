@@ -94,10 +94,17 @@ def revert(m: Mutation, original_sha: str) -> None:
 def dotnet_runner(project: Path, test_filter: str = "GoldenCaseTests",
                   dotnet: str = "dotnet") -> Runner:
     def run():
-        p = subprocess.run(
-            [dotnet, "test", str(project), "--filter", test_filter, "--no-incremental"],
-            capture_output=True, text=True, check=False)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
+        def go(cmd):
+            p = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+        # Forced rebuild so the mutated source is always compiled; `dotnet test` has no
+        # --no-incremental flag, `dotnet build` does.
+        code, out = go([dotnet, "build", str(project), "--no-incremental"])
+        if code != 0:
+            return code, out
+        code2, out2 = go([dotnet, "test", str(project), "--no-build", "--filter", test_filter])
+        return code2, out + out2
     return run
 
 
@@ -114,7 +121,7 @@ def _failed_count(output):
 
 
 def _build_broken(output):
-    return "error CS" in output or "Build FAILED" in output
+    return any(s in output for s in ("error CS", "error MSB", "error NETSDK", "Build FAILED"))
 
 
 def _unreadable(code, output):

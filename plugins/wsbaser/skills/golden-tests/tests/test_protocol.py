@@ -34,6 +34,24 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(parse_failures(text),
                          [Failure(MISMATCH, "a#b", "Totals.Tax", 1, 2)])
 
+    def test_parse_realistic_xunit_assert_fail_message(self):
+        a = Failure(MISMATCH, "a#b", "Totals.Tax", 1, 2)
+        b = Failure(UNRESOLVED, "a#b", "Totals.Net", 3, None)
+        lines = "\n".join([format_line(a), format_line(b), "NOTE a#b: boom"])
+        text = ("  Failed Golden_cases_match_the_oracle(caseId: \"a#b\") [5 ms]\n"
+                "    Error Message:\n"
+                "     Assert.Fail() Failure\n"
+                + "".join("     " + ln + "\n" for ln in lines.split("\n")) +
+                "    Stack Trace:\n"
+                "       at Tests.GoldenCaseTests.Verify(String kind) in /src/GoldenCaseTests.cs:line 317\n")
+        self.assertEqual(parse_failures(text), [a, b])
+
+    def test_fluentassertions_wrapping_would_hide_lines(self):
+        # documents why the template uses Assert.Fail: FA 7.x wraps first and last line
+        line = format_line(Failure(MISMATCH, "a", "P", 1, 2))
+        self.assertEqual(parse_failures("Expected x to be empty because " + line
+                                        + ", but found at least one item {\"x\"}."), [])
+
     def test_parse_dedupes_in_order(self):
         text = "\n".join([
             format_line(Failure(MISMATCH, "b", "P", 1, 2)),

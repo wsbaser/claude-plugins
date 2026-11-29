@@ -40,7 +40,13 @@ def build_findings(pack, failures):
         if f.actual is None:
             unresolved.append(f)
         elif f.kind == protocol.KNOWN_CHANGED:
-            changed.append(f)
+            recorded = pack.known.get(f.case_id, {})
+            if f.path not in recorded and f.actual != f.expected:
+                # the case is known through another path; this path is a new open finding
+                found.append(Finding(finding_id(f.case_id, f.path), f.case_id, f.path, f.expected,
+                                     f.actual, case["source"], case["sourceRef"], case["retrievedAt"]))
+            else:
+                changed.append(f)
         elif f.kind == protocol.MISMATCH and "known" not in case:
             found.append(Finding(finding_id(f.case_id, f.path), f.case_id, f.path, f.expected,
                                  f.actual, case["source"], case["sourceRef"], case["retrievedAt"]))
