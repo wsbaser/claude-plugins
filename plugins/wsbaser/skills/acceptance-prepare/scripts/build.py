@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import family_checks  # noqa: E402
+import why  # noqa: E402
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "template.html"
 APP_JS = TEMPLATE.with_name("template.js.txt")
@@ -255,9 +256,34 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
         warnings.append(f"no automated result for steps {missing}; they show as 'not part of the automated run'")
 
 
-def build(data, out_path, published=()):
+def resolve_domain(d, base_dir):
+    """Replace domain {"file": ...} with the object read from that why.md. Returns errors."""
+    dom = d.get("domain")
+    if not isinstance(dom, dict) or "file" not in dom:
+        return []
+    ref = dom["file"]
+    if not isinstance(ref, str) or not ref:
+        return ["domain.file must be a path string"]
+    if base_dir is None:
+        return ["domain.file needs the run-data file's location"]
+    path = Path(ref)
+    if not path.is_absolute():
+        path = Path(base_dir) / path
+    try:
+        d["domain"] = why.load_domain(path)
+    except why.WhyError as e:
+        return [f"domain.file: {e}"]
+    return []
+
+
+def build(data, out_path, published=(), base_dir=None):
     """Validate and write the page. Returns False (after printing errors) when the data is broken."""
     out_path = Path(out_path)
+    domain_errors = resolve_domain(data, base_dir)
+    if domain_errors:
+        for e in domain_errors:
+            print(f"error: {e}")
+        return False
     errors, warnings = validate(data, out_path.resolve().parent, published)
     for w in warnings:
         print(f"warning: {w}")
@@ -280,8 +306,9 @@ def build(data, out_path, published=()):
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    if not build(data, sys.argv[2]):
+    src = Path(sys.argv[1]).resolve()
+    data = json.loads(src.read_text(encoding="utf-8"))
+    if not build(data, sys.argv[2], base_dir=src.parent):
         sys.exit(1)
 
 
