@@ -50,3 +50,8 @@ class ProtocolTest(unittest.TestCase):
         ])
         self.assertEqual([f.kind for f in parse_failures(text)],
                          [MISMATCH, KNOWN_CHANGED])
+
+    def test_parse_accepts_crlf(self):
+        text = ("noise\r\n" + format_line(Failure(MISMATCH, "a", "P", 1, 2)) + "\r\n"
+                + format_line(Failure(KNOWN_CHANGED, "b", "P", 3, None)) + "\r\n")
+        self.assertEqual([f.case_id for f in parse_failures(text)], ["a", "b"])

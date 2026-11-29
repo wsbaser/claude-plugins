@@ -21,9 +21,11 @@ def format_line(f: Failure) -> str:
     return f"{f.kind}|{f.case_id}|{f.path}|expected={f.expected}|actual={actual}"
 
 
+# case_id and path cannot contain "|" (it is the field separator).
+_KINDS = "|".join(re.escape(k) for k in (MISMATCH, KNOWN_CHANGED, UNRESOLVED))
 _LINE = re.compile(
-    r"^[ \t]*(GOLDEN-MISMATCH|KNOWN-CHANGED|UNRESOLVED)\|([^|\r\n]+)\|([^|\r\n]+)"
-    r"\|expected=(-?\d+)\|actual=(-?\d+|UNRESOLVED)[ \t]*$",
+    rf"^[ \t]*({_KINDS})\|([^|\r\n]+)\|([^|\r\n]+)"
+    rf"\|expected=(-?\d+)\|actual=(-?\d+|{UNRESOLVED})[ \t\r]*$",
     re.MULTILINE)
 
 
