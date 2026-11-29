@@ -5,7 +5,7 @@
 ## Contents
 - Top level
 - Tokens and links inside text
-- meta
+- meta (incl. family scope)
 - domain (tab "Why it exists")
 - phases and steps (tab "Run")
 - data (tab "Test data")
@@ -42,6 +42,8 @@ Inside `steps[].code[].text` tokens are replaced with raw values (no chips) so t
 | `appBase` | App URL from the project config, e.g. `https://dev.my7c.is` (empty for BE-only API runs if there is no UI) |
 | `alias` | Tenant / company path segment, if the app has one |
 | `storageKey` | Unique per ticket, e.g. `s7c1-4806`; results are stored in the viewer's browser under it |
+| `scope` | `meta.scope`: `ticket` (default) or `family`. New checks apply to family pages only |
+| `family` | `meta.family`: `<module>:<family>`, required when `scope` is `family` (a family page also needs `ac`) |
 | `knownIssues` | Optional list of strings appended to the copied summary, e.g. `"S7C1-5073 (duplicate exception via Undo)"` |
 
 ## domain
@@ -96,6 +98,8 @@ Below the figures come two columns of cards. `main` carries the narrative (probl
 | `known` | An open issue the step is expected to fail on, e.g. `"S7C1-5074: raw error code"`. Shown as "Expected to fail" |
 | `human` | Only for a step no agent can do because it needs something outside the browser and the API (a real inbox or phone, paper, a device, another company's system). The reason, e.g. `"the SMS arrives on the tester's phone"`. Design around it first: read a sent message through the app's log or API instead |
 | `code` | Snippets with a Copy button: HTTP requests, curl, SQL |
+| `layer` | `api`, `ui` or `sql`: where the step observes the result; shown as a badge. Required on family pages, an error when set to anything else |
+| `expect` | Object `{ "model": {…}, "oracle": "<id>" }` (separate from the string `e`): the expected-state table the run compares against. `model` must be an object; `oracle` is optional but, when present, non-empty |
 
 ## data
 
@@ -160,6 +164,18 @@ The answer sheet: one row per check step, one column per thing being checked.
 ```
 
 Diagrams are inline SVG inside `<figure class="fig"><div class="fig-scroll"><svg class="dg dg-rule" …>`. Use `dg-rule` (900 px) or `dg-run` (1040 px) on the `svg` so it keeps a fixed reading size. Template classes for shapes: `box`, `q` (decision), `acc-box`, `ln`, `dash`, `grid`, `bar-none`, `bar-on`, `guide`, `dotc`, `dot-hollow`; for text: `sm`, `mono`, `acc`, `tick`. A `<tspan data-t="KEY">` inside SVG shows a field's live value.
+
+### key oracle
+
+On a family page a `key.rows` entry may carry `oracle`, the id of the independent figure its numbers were checked against, form `<source>-<rateYear>#<key>` (e.g. `rsk-2026#600000-4-100`). An item may carry its own `oracle`, which overrides the row's. A blank oracle is an error; a numeric value without any oracle gives the warning `numeric Expect without oracle`. Ticket pages never get that warning.
+
+### domain.file and why.md
+
+`domain` may be `{ "file": "../why.md" }` (path relative to the run-data file, or absolute); `build.py` replaces it with the domain object read from that file. `tests/acceptance/<module>/why.md` is free markdown for humans plus exactly one block opened with ```` ```json domain ````, holding the same object as the `domain` section above (`figures`, `main`, `side`). Zero or several blocks, invalid JSON or a missing file are errors.
+
+### New build.py messages
+
+Errors: `meta.scope must be 'ticket' or 'family'`; `meta.family is required on a family page and must look like <module>:<family>`; `family page needs ac: the family's assertions`; `step N: layer is required on a family page (api, ui or sql)`; `step N: layer 'x' is not one of api, ui, sql`; `key row 'N': oracle must be a non-empty string`; `step N: expect must be an object` / `expect needs a model` / `expect.model must be an object` / `expect.oracle must be a non-empty string`; `domain.file: …`; `data.seed …` (script not found, log missing, failed, token in log, script changed). Warning: `key row 'N': numeric Expect without oracle`.
 
 ## ac
 

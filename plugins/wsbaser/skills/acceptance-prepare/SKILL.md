@@ -1,6 +1,6 @@
 ---
 name: wsbaser:acceptance-prepare
-description: Builds an interactive acceptance-test runner for one ticket before it is closed — a one-screen page that walks the tester through a single continuous scenario step by step (Pass / Fail / Skip, notes, live test data, expected values, AC verdicts and a summary to paste into the ticket), opens with a "Why it exists" tab explaining the real-life domain behind the feature, and shows where the implementation stands against the ticket. Works for frontend-only, backend-only (steps become HTTP requests) and full vertical slices. Use whenever the user wants to acceptance-test, verify, QA, sign off or close a story / feature / ticket, asks "what should I click to test this", "prepare me a test run for S7C1-…", "how do I check this ticket works end to end", or wants to understand what a delivered ticket really does — even if they don't say "acceptance".
+description: Builds an interactive acceptance-test runner for one ticket (or one test family, `<module>:<family>`) before it is closed — a one-screen page that walks the tester through a single continuous scenario step by step (Pass / Fail / Skip, notes, live test data, expected values, AC verdicts and a summary to paste into the ticket), opens with a "Why it exists" tab explaining the real-life domain behind the feature, and shows where the implementation stands against the ticket. Works for frontend-only, backend-only (steps become HTTP requests) and full vertical slices. Use whenever the user wants to acceptance-test, verify, QA, sign off or close a story / feature / ticket, asks "what should I click to test this", "prepare me a test run for S7C1-…", "how do I check this ticket works end to end", or wants to understand what a delivered ticket really does — even if they don't say "acceptance".
 ---
 
 # Acceptance prepare
@@ -11,8 +11,26 @@ The page is built from a JSON file by `scripts/build.py` using `assets/template.
 
 ## Inputs
 
-- A ticket key or URL (story, feature or task). Required.
+- A ticket key or URL (story, feature or task), **or** a family `<module>:<family>` from `tests/acceptance/<module>/catalogue.md` (see "Family pages"). Required: one of the two.
 - Optionally a branch or PR per repo, when the work is not merged yet. Without one, look for the ticket's commits on every branch.
+
+## Family pages
+
+Input `<module>:<family>` builds a page for a test family instead of a ticket: set `meta.scope` to `family` and `meta.family` to `<module>:<family>`. Ticket pages (no `meta.scope`, or `ticket`) build exactly as before.
+
+- **AC tab:** read the family's row in `tests/acceptance/<module>/catalogue.md` and use its assertions as the `ac` tab.
+- **Why tab:** when `tests/acceptance/<module>/why.md` exists, point `domain.file` at it (the page reads its ```` ```json domain ```` block). Otherwise research the domain once and offer to save it there as that block, so every family of the module shares it.
+- **Layer:** every step gets `layer`: `api`, `ui` or `sql`.
+- **Oracle:** every numeric answer-sheet value gets `oracle` (`<source>-<rateYear>#<key>`), the independent figure it was checked against; `build.py` warns `numeric Expect without oracle`. A step may carry `expect.model`, the expected-state table the run compares with.
+- **Seed:** when the family needs data, give `data.seed` a script (`seed.py` in the workdir; contract in `references/run-data.md`). Before building a family page run the seed dry run:
+
+```bash
+python <skill-dir>/scripts/seed.py <workdir> --env <url|local> --dry-run
+```
+
+  The login from `## Acceptance Testing` is exported as the `ACCEPTANCE_*` variables for that call only; it is never written to the page, run data or log.
+
+Environment values (URL, tenant, login) are asked at run time and never stored in the page.
 
 ## Project config
 
@@ -143,7 +161,7 @@ Write the run data as JSON, following `references/run-data.md`. Then build it:
 python <skill-dir>/scripts/build.py <workdir>/run-data.json <workdir>/<ticket>-acceptance.html
 ```
 
-Fix every `error:` the script reports. Read the warnings: an undefined `{TOKEN}` renders literally.
+For a family page, run the seed dry run first (see "Family pages"). Fix every `error:` the script reports. Read the warnings: an undefined `{TOKEN}` renders literally.
 
 Preview once in the headless browser. A local copy needs `<!doctype html><meta charset="utf-8">` prepended; the artifact host adds it in production. Look at the **Run** tab at 1280×720 and the other tabs at 1660×820. Check that:
 - the page itself does not scroll;
@@ -161,7 +179,7 @@ Give the link, then say in a few lines:
 - the fields that still need values;
 - anything you could not verify.
 
-Mention that `wsbaser:acceptance-verify` can run the page automatically and put the evidence on it. The template already renders its `results` object, described in that skill's `references/results.md`.
+Mention that `wsbaser:acceptance-verify` can run the page automatically and put the evidence on it. The template already renders its `results` object, described in `acceptance-verify/references/results.md`.
 
 When the user reports a defect found during the run, offer to file it under the story. Use the tracker's sub-task type with a summary starting `Bug:`, with repro steps, expected and actual results, the AC it breaks, and where in the code to start. Then add it to `meta.knownIssues` and to the affected step's `head`, and republish.
 
