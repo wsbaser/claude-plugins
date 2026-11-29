@@ -6,7 +6,7 @@
     "sliceLabel": "FE + BE",
     "scope": "family",
     "family": "payroll:monthly-preview",
-    "appBase": "https://dev.example.com",
+    "appBase": "",
     "alias": "",
     "storageKey": "payroll-monthly-preview"
   },

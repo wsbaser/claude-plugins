@@ -23,6 +23,10 @@ def check_scope(d):
             errors.append("meta.family is required on a family page and must look like <module>:<family>")
         if not d.get("ac"):
             errors.append("family page needs ac: the family's assertions")
+        for k in ("appBase", "alias"):
+            v = meta.get(k)
+            if v is not None and (not isinstance(v, str) or v.strip()):
+                errors.append(f"family page: meta.{k} must be empty; the environment is asked at run time")
     return errors, warnings
 
 

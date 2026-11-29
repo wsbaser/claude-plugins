@@ -40,6 +40,22 @@ class ScopeLayer(unittest.TestCase):
         d.get("key", {}).pop("colAc", None)
         self.assertIn("family page needs ac: the family's assertions", errors_of(d))
 
+    def test_family_with_app_base_is_error(self):
+        d = helpers.load("family-good")
+        d["meta"]["appBase"] = "https://dev.example.com"
+        self.assertIn("family page: meta.appBase must be empty; the environment is asked at run time", errors_of(d))
+
+    def test_family_with_alias_is_error(self):
+        d = helpers.load("family-good")
+        d["meta"]["alias"] = "acme"
+        self.assertIn("family page: meta.alias must be empty; the environment is asked at run time", errors_of(d))
+
+    def test_ticket_page_with_app_base_and_alias_is_fine(self):
+        d = helpers.load("ticket-good")
+        d["meta"]["appBase"] = "https://dev.example.com"
+        d["meta"]["alias"] = "acme"
+        self.assertEqual(errors_of(d), [])
+
     def test_family_step_without_layer_is_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, out = helpers.run_build("family-step-no-layer", tmp)
