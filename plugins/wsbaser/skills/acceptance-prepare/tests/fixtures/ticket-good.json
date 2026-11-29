@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "ticket": "S7C1-0001",
+    "ticketUrl": "https://example.atlassian.net/browse/S7C1-0001",
+    "title": "Sample feature",
+    "sliceLabel": "FE + BE",
+    "appBase": "https://dev.example.com",
+    "alias": "",
+    "storageKey": "s7c1-0001"
+  },
+  "domain": {
+    "figures": [
+      {
+        "h": "What it does",
+        "html": "<figure class=\"fig\"><div class=\"fig-scroll\"><svg class=\"dg dg-run\" role=\"img\" aria-label=\"Before and now\" viewBox=\"0 0 1040 300\"><rect x=\"10\" y=\"10\" width=\"100\" height=\"40\"/></svg></div><figcaption>Gross pay becomes net pay.</figcaption></figure>"
+      }
+    ],
+    "main": [
+      {
+        "h": "The problem",
+        "html": "<p>A clerk needs to see the total.</p>"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "t": "Prepare",
+      "d": "Log in."
+    },
+    {
+      "t": "Check",
+      "d": "Open the screen."
+    }
+  ],
+  "data": {
+    "groups": [
+      {
+        "title": "Values",
+        "fields": [
+          {
+            "k": "INV",
+            "label": "Invoice number",
+            "short": "invoice",
+            "placeholder": "after 1.1"
+          }
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "0.1",
+      "ph": 0,
+      "t": "Open the app",
+      "ac": [
+        "AC1"
+      ],
+      "d": "Open {R:invoices} and log in.",
+      "e": "The list shows.",
+      "b": "The clerk starts here."
+    },
+    {
+      "id": "1.1",
+      "ph": 1,
+      "t": "Create an invoice",
+      "ac": [
+        "AC1"
+      ],
+      "d": "Create one. Type its number into the field.",
+      "e": "Saved as {INV}.",
+      "b": "Booking is the goal.",
+      "fields": [
+        "INV"
+      ]
+    }
+  ],
+  "ac": {
+    "AC1": [
+      "An invoice can be created",
+      [
+        "0.1",
+        "1.1"
+      ]
+    ]
+  }
+}
