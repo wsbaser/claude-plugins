@@ -17,6 +17,7 @@ sources:
       method: POST
       url: https://reiknivelarws.rsk.is/StadgreidslaForm
       encoding: form-urlencoded
+      decimalSeparator: ","
     response: location-query
     inputTemplate: templates/monthly.json
     key: "{{laun}}-{{pension}}-{{card}}"
@@ -34,7 +35,7 @@ sources:
       Tekjuar: "{{rateYear}}"
       Launamanudur: "1"
       Laun: "{{laun}}"
-      LifeyrissjodurHlutfall: "{{pension}}"
+      LifeyrissjodurHlutfall: "{{pensionRate}}"
       SereignHlutfall: "0"
       NytingSkattkorts: "{{card}}"
       NytingSkattkortsMaka: "0"

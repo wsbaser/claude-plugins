@@ -1,0 +1,27 @@
+{
+  "source": "rsk",
+  "method": "POST",
+  "url": "https://reiknivelarws.rsk.is/StadgreidslaForm",
+  "form": {
+    "LaunGreidast": "True",
+    "Hjuskaparstada": "1",
+    "Tekjuar": "2026",
+    "Launamanudur": "1",
+    "Laun": "600000",
+    "LifeyrissjodurHlutfall": "0,04",
+    "SereignHlutfall": "0",
+    "NytingSkattkorts": "100",
+    "NytingSkattkortsMaka": "0",
+    "UppsafnadurPersonuafslattur": "0",
+    "Orlof": "0",
+    "Stettarfelag": "0",
+    "Annad": "0",
+    "MotframlagLifeyrissjodur": "0,0",
+    "OkutaekjastyrkurUtan": "0",
+    "IdgjaldSlysatryggingSjomanna": "0"
+  },
+  "requestHash": "0c96386cfa8f0940",
+  "retrievedAt": "2026-11-29",
+  "status": 302,
+  "location": "/StadgreidslaForm/Results?Manadarlaun=600000&LifeyrisjodurProsenta=0.04&SereignProsenta=0&Lifeyrissjodur=24000&Sereignarsjodur=0&FradratturAlls=0&Personuafslattur=72492&PersonuafslatturFraMaka=0&Skattstofn=576000&ReiknudStadgreidsla=186444&GreiddStadgreidsla=113952&Hatekjuskattur=0&ReiknadiHatekjuskatt=False&UtborgudLaun=462048&UppsafnadurPersonuafslattur=0&Tekjuar=2026&Hjuskaparstada=1&Launamanudur=1&FritekjumarkBarns=0&FaedingararBarns=0&Stadgreidsluhlutfall=0&Motframlag=0&Tryggingagjaldsstofn=600000&Tryggingagjald=38100&Skattthrep=ReiknivelarLibrary.Skattthrep&Skattthrep=ReiknivelarLibrary.Skattthrep&Skattthrep=ReiknivelarLibrary.Skattthrep"
+}
