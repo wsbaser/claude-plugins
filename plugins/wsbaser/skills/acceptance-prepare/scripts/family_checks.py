@@ -90,3 +90,23 @@ def check_oracles(d):
                 warnings.append(f"key row '{sid}': numeric Expect without oracle")
                 break
     return errors, warnings
+
+
+def check_expect(d):
+    """Validate the step field `expect`: {"model": {...}, "oracle": "<non-empty string>" (optional)}."""
+    errors, warnings = [], []
+    for s in d.get("steps", []):
+        if "expect" not in s:
+            continue
+        sid = s.get("id")
+        ex = s["expect"]
+        if not isinstance(ex, dict):
+            errors.append(f"step {sid}: expect must be an object")
+            continue
+        if "model" not in ex:
+            errors.append(f"step {sid}: expect needs a model")
+        elif not isinstance(ex["model"], dict):
+            errors.append(f"step {sid}: expect.model must be an object")
+        if "oracle" in ex and _blank(ex["oracle"]):
+            errors.append(f"step {sid}: expect.oracle must be a non-empty string")
+    return errors, warnings

@@ -106,6 +106,16 @@
   }
 
   // Expected results
+  function modelVal(v) {
+    if (v !== null && typeof v === 'object') return Object.keys(v).map(function (k) { return esc(k) + ': ' + esc(v[k]); }).join(' · ');
+    return esc(v);
+  }
+  function modelHtml(x) {
+    var m = x.model;
+    return '<div class="blk model"><span class="blk-l">Expected state</span><table class="acct"><tbody>' +
+      Object.keys(m).map(function (k) { return '<tr><td>' + esc(k) + '</td><td class="big">' + modelVal(m[k]) + '</td></tr>'; }).join('') +
+      '</tbody></table>' + (x.oracle ? '<p>' + orcTag({ oracle: x.oracle }) + '</p>' : '') + '</div>';
+  }
   function orcTag(c, r) { var o = c.oracle || (r && r.oracle); return o ? ' <span class="orc">oracle: ' + esc(o) + '</span>' : ''; }
   function keyCell(c, r) {
     var v = c.v ? val(c.v) : '';
@@ -191,6 +201,7 @@
     h += fieldsHtml(s) + codeHtml(s);
     h += '<div class="blk expect"><span class="blk-l">Expect</span><p>' + fill(s.e) + '</p>' + (s.check && keyById[s.check] ? expectTable(keyById[s.check]) : '') +
       ((s.assume || []).length ? '<p class="assume"><b>Not confirmed in the app yet:</b> ' + s.assume.map(fill).join(' · ') + '</p>' : '') + '</div>';
+    if (s.expect && s.expect.model) h += modelHtml(s.expect);
     if (s.head) h += '<p class="callout"><b>Differs from the ticket.</b> ' + fill(s.head) + '</p>';
     if (s.known) h += '<p class="callout"><b>Expected to fail.</b> ' + fill(s.known) + '</p>';
     if (counts().todo === 0) h += '<p class="callout done-call">Every step has a result. <a href="#" data-view-go="sign">Open Sign-off</a> for the AC verdicts and the summary.</p>';
