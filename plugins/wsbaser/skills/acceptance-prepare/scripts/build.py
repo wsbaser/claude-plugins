@@ -11,6 +11,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import family_checks  # noqa: E402
+
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "template.html"
 APP_JS = TEMPLATE.with_name("template.js.txt")
 TOKEN = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
@@ -74,6 +77,11 @@ def validate(d, out_dir=None, published=()):
         for a in s.get("ac") or []:
             if d.get("ac") and a not in d["ac"]:
                 errors.append(f"step {s['id']}: ac '{a}' is not in ac")
+
+    for check in (family_checks.check_scope, family_checks.check_layers):
+        e, w = check(d)
+        errors.extend(e)
+        warnings.extend(w)
 
     col_ac = (d.get("key") or {}).get("colAc")
     if col_ac is not None:

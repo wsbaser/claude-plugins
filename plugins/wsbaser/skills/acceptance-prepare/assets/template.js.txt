@@ -154,7 +154,7 @@
     steps.forEach(function (s, i) {
       if (s.ph !== last) { h += '<h3>' + s.ph + ' · ' + esc(phases[s.ph].t) + '</h3>'; last = s.ph; }
       var r = dotRes(s.id), mine = state.res[s.id] && autoRes(s.id) && state.res[s.id] !== autoRes(s.id);
-      h += '<button class="srow" data-i="' + i + '" title="' + esc(s.id + ' ' + s.t) + '"' + (i === state.cur ? ' aria-current="step"' : '') + '><span class="dot ' + r + (mine ? ' you' : '') + '" aria-label="' + (r || 'to do') + (mine ? ', set by you' : '') + '">' + (glyph[r] || '') + '</span><span class="n">' + s.id + '</span><span class="ti">' + esc(s.t) + '</span></button>';
+      h += '<button class="srow" data-i="' + i + '" title="' + esc(s.id + ' ' + s.t) + '"' + (i === state.cur ? ' aria-current="step"' : '') + '><span class="dot ' + r + (mine ? ' you' : '') + '" aria-label="' + (r || 'to do') + (mine ? ', set by you' : '') + '">' + (glyph[r] || '') + '</span><span class="n">' + s.id + '</span><span class="ti">' + esc(s.t) + '</span>' + (s.layer ? '<span class="layer layer-' + esc(s.layer) + '">' + esc(s.layer) + '</span>' : '') + '</button>';
       opts += '<option value="' + i + '"' + (i === state.cur ? ' selected' : '') + '>' + s.id + ' ' + esc(s.t) + (r ? ' (' + r + ')' : '') + '</option>';
     });
     $('rail').innerHTML = h; $('pick').innerHTML = opts;
@@ -182,7 +182,7 @@
     var s = steps[state.cur];
     var h = '<div class="step-head"><span class="eyebrow">Phase ' + s.ph + ' · ' + esc(phases[s.ph].t) + '</span>' +
       '<h2><span class="num">' + s.id + '</span>' + esc(s.t) + '</h2>' +
-      '<div class="acs">' + (s.ac || []).map(function (a) { return '<span class="ac">' + a + '</span>'; }).join('') + (s.optional ? '<span class="opt">optional</span>' : '') + '</div></div>';
+      '<div class="acs">' + (s.ac || []).map(function (a) { return '<span class="ac">' + a + '</span>'; }).join('') + (s.layer ? '<span class="layer layer-' + esc(s.layer) + '">' + esc(s.layer) + '</span>' : '') + (s.optional ? '<span class="opt">optional</span>' : '') + '</div></div>';
     // After an automated run the outcome and its proof come first; the instructions follow as the reference.
     if (RS[s.id]) h += evHtml(s); else if (R) h += '<p class="ev-note">Not part of the automated run. Do it yourself and mark the result below.</p>';
     h += '<div class="blk"><span class="blk-l">' + (RS[s.id] ? 'What the step asks' : 'Do') + '</span><p>' + fill(s.d) + '</p></div>';

@@ -94,7 +94,7 @@ main {
 .rail { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: auto; padding: 12px 8px; }
 .rail h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); font-weight: 600; padding: 14px 10px 4px; }
 .rail h3:first-child { padding-top: 2px; }
-.srow { display: grid; grid-template-columns: 14px 26px 1fr; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 4px; font-size: var(--fs-sm); color: var(--fg); }
+.srow { display: grid; grid-template-columns: 14px 26px 1fr auto; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 5px 10px; border-radius: 4px; font-size: var(--fs-sm); color: var(--fg); }
 .srow:hover { background: var(--hover); }
 .srow[aria-current="step"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .srow .n { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); font-weight: 400; }
@@ -113,6 +113,10 @@ main {
 .acs { display: flex; gap: 6px; flex-wrap: wrap; }
 .ac { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 7px; }
 .opt { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 4px; padding: 0 7px; }
+.layer { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border-radius: 4px; padding: 0 6px; border: 1px solid currentColor; color: var(--muted); background: transparent; }
+.layer-api { color: var(--accent); }
+.layer-ui { color: var(--accent-2); }
+.layer-sql { color: var(--muted); }
 .blk { display: grid; gap: 6px; max-width: 80ch; }
 .blk-l { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; color: var(--muted); }
 .expect { border: 1px solid color-mix(in srgb, var(--pass) 30%, var(--line)); background: var(--pass-soft); border-radius: 6px; padding: 8px 12px; }
