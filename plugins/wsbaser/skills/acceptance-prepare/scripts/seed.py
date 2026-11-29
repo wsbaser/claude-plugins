@@ -17,7 +17,9 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -79,26 +81,43 @@ def redact(text: str, values: Mapping) -> str:
     # Longest first so the full URL wins over its host.
     # The password is always redacted; a one- or two-letter login or host would shred the log.
     keep = {p for p in pairs if p[0] and (p[1] == "[redacted]" or len(p[0]) >= 3)}
-    for value, mark in sorted(keep, key=lambda p: (-len(p[0]), p[1])):
-        text = text.replace(value, mark)
-    return text
+    if not keep:
+        return text
+    # One pass, longest value first: a placeholder already written is never redacted again.
+    marks = {}
+    for value, mark in sorted(keep, key=lambda p: (-len(p[0]), p[1] != "[redacted]")):
+        marks.setdefault(value, mark)
+    pattern = re.compile("|".join(re.escape(v) for v in marks))
+    return pattern.sub(lambda m: marks[m.group(0)], text)
 
 
 def _run(script: Path, mode: str, workdir: Path, env: dict, timeout: int, stdin_text=None):
     """Run one mode of the seed script. Returns (exit code or None, output text, timed out)."""
+    posix = os.name == "posix"
     try:
-        proc = subprocess.run(
-            [sys.executable, str(script), mode], cwd=str(workdir), env=env, timeout=timeout,
-            input=stdin_text.encode("utf-8") if stdin_text is not None else None,
-            stdin=subprocess.DEVNULL if stdin_text is None else None,
+        proc = subprocess.Popen(
+            [sys.executable, str(script), mode], cwd=str(workdir), env=env,
+            stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            # Its own process group, so a timeout also kills anything the script started.
+            start_new_session=posix,
         )
-        return proc.returncode, proc.stdout.decode("utf-8", "replace"), False
-    except subprocess.TimeoutExpired as e:
-        out = e.output or b""
-        return None, out.decode("utf-8", "replace") if isinstance(out, bytes) else out, True
     except OSError as e:
         return None, f"could not start the script: {e.__class__.__name__}", False
+    data = stdin_text.encode("utf-8") if stdin_text is not None else None
+    try:
+        out, _ = proc.communicate(data, timeout=timeout)
+        return proc.returncode, out.decode("utf-8", "replace"), False
+    except subprocess.TimeoutExpired:
+        try:
+            if posix:
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            proc.kill()
+        out, _ = proc.communicate()  # the rest of what it printed before the kill
+        return None, (out or b"").decode("utf-8", "replace"), True
 
 
 def _header(mode, code, timed_out, timeout):
@@ -169,6 +188,8 @@ def run_dry_run(workdir: Path, env: str, timeout: int = 120, environ: Mapping = 
                 bad_lines += 1
     c_code, c_out, c_timed_out = _run(script, "cleanup", workdir, child_env, timeout,
                                       stdin_text=json.dumps(list(reversed(records))))
+    # Records come from the raw output; only what goes into the log is redacted.
+    out, c_out = redact(out, values), redact(c_out, values)
 
     ok = code == 0 and c_code == 0 and not seed_timed_out and not c_timed_out and not bad_lines
     lines = ["seed dry run", f"script: {Path(ref).as_posix()}", f"sha256: {digest}", f"env: {env_label}",
@@ -178,8 +199,9 @@ def run_dry_run(workdir: Path, env: str, timeout: int = 120, environ: Mapping = 
         lines.append(f"unreadable CREATED lines: {bad_lines} (not cleaned up)")
     lines += [_header("cleanup", c_code, c_timed_out, timeout), *_indent(c_out),
               f"result: {'ok' if ok else 'failed'}"]
-    text = redact("\n".join(lines) + "\n", values)
-    log_path.write_text(text, encoding="utf-8", newline="\n")
+    # Only the captured output is redacted (above): the structure lines hold no environment
+    # values, and redacting them would let a short login or password corrupt the digest or result.
+    log_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return ok
 
 

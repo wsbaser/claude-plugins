@@ -155,7 +155,7 @@ def check_seed(d, base_dir):
     if cfg is None:
         return []
     if not isinstance(cfg, dict):
-        return [seed.ESCAPE_ERROR]
+        return ["data.seed must be an object"]
     if base_dir is None:
         return ["data.seed needs the run-data file's location"]
     try:

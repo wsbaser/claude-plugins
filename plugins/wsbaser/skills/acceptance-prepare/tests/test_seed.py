@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -173,6 +174,109 @@ class DryRun(unittest.TestCase):
         self.assertIn("result: ok", log)
 
 
+ECHO_SCRIPT = (
+    "import json, os, sys\n"
+    "if sys.argv[1] == 'seed':\n"
+    "    print('CREATED ' + json.dumps({'owner': os.environ['ACCEPTANCE_USER']}))\n"
+    "    print('login=' + os.environ['ACCEPTANCE_USER'] + ' pw=' + os.environ['ACCEPTANCE_PASSWORD'])\n"
+    "else:\n"
+    "    recs = json.loads(sys.stdin.read())\n"
+    "    open('cleanup-input.json', 'w').write(json.dumps(recs))\n"
+    "    print('cleanup done')\n"
+)
+GRANDCHILD_SCRIPT = (
+    "import subprocess, sys, time\n"
+    "if sys.argv[1] == 'seed':\n"
+    "    c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+    "    open('grandchild.pid', 'w').write(str(c.pid))\n"
+    "    print('CREATED {}')\n"
+    "    time.sleep(60)\n"
+)
+
+
+def pid_alive(pid):
+    import os
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:  # a zombie still answers kill(0); treat it as gone
+        return Path(f"/proc/{pid}/stat").read_text().split(")")[-1].split()[0] != "Z"
+    except OSError:
+        return True
+
+
+class ShortCredentials(unittest.TestCase):
+    """Redaction touches only captured output, so odd credentials cannot corrupt the log's structure."""
+
+    def _run(self, user, password):
+        seed = import_seed()
+        with tempfile.TemporaryDirectory() as tmp:
+            make_workdir(tmp, "echo_seed.py")
+            script = Path(tmp) / "echo_seed.py"
+            script.write_text(ECHO_SCRIPT, encoding="utf-8")
+            digest = seed.sha256_of(script)
+            if user is None:  # a login that is a piece of the script's digest
+                user = digest[10:16]
+            ok, log = dry_run(tmp, environ={"ACCEPTANCE_USER": user, "ACCEPTANCE_PASSWORD": password})
+            errs = seed.check_log(log, script)
+            cleanup_input = json.loads((Path(tmp) / "cleanup-input.json").read_text(encoding="utf-8"))
+        return user, digest, ok, log, errs, cleanup_input
+
+    def _assert_intact(self, user, password):
+        user, digest, ok, log, errs, cleanup_input = self._run(user, password)
+        lines = log.splitlines()
+        self.assertTrue(ok, log)
+        self.assertEqual(errs, [], log)
+        self.assertEqual(lines[0], "seed dry run")
+        self.assertIn("script: echo_seed.py", lines)
+        self.assertIn(f"sha256: {digest}", lines)
+        self.assertIn("env: remote", lines)
+        self.assertTrue(any(l.startswith("suffix: DRY") for l in lines), log)
+        self.assertIn("> seed (exit 0)", lines)
+        self.assertIn("created: 1", lines)
+        self.assertEqual(lines[-1], "result: ok")
+        captured = [l for l in lines if l.startswith("  ")]
+        self.assertTrue(captured, log)
+        bare = [re.sub(r"\[(redacted|user|base|alias)\]", "", l) for l in captured]
+        self.assertFalse(any(password in l for l in bare), captured)
+        # cleanup gets the records as the script printed them, not the redacted copy
+        self.assertEqual(cleanup_input, [{"owner": user}])
+        return captured
+
+    def test_login_run_password_ok(self):
+        captured = self._assert_intact("run", "ok")
+        self.assertIn("  login=[user] pw=[redacted]", captured)
+
+    def test_one_char_password(self):
+        self._assert_intact("tester", "e")
+
+    def test_login_inside_digest(self):
+        self._assert_intact(None, "s3cr3t-pw")
+
+
+class ProcessGroup(unittest.TestCase):
+    @unittest.skipUnless(__import__("os").name == "posix", "process groups are POSIX only")
+    def test_timeout_kills_what_the_script_started(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            make_workdir(tmp, "spawner.py")
+            (Path(tmp) / "spawner.py").write_text(GRANDCHILD_SCRIPT, encoding="utf-8")
+            started = time.monotonic()
+            ok, log = dry_run(tmp, timeout=2)
+            elapsed = time.monotonic() - started
+            pid = int((Path(tmp) / "grandchild.pid").read_text())
+        time.sleep(0.2)
+        self.assertFalse(ok)
+        self.assertIn("timed out", log)
+        self.assertIn("created: 1", log)
+        self.assertLess(elapsed, 20, "the dry run waited for the orphaned child")
+        alive = pid_alive(pid)
+        if alive:
+            __import__("os").kill(pid, 9)
+        self.assertFalse(alive, "the seed script's child outlived the timeout")
+
+
 class CheckLog(unittest.TestCase):
     def test_check_log_ok_and_stale(self):
         seed = import_seed()
@@ -270,6 +374,15 @@ class BuildSide(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("bearer token", out)
         self.assertIn("seed-dryrun.log", out)
+
+    def test_build_refuses_seed_not_object(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = helpers.load("family-seeded")
+            d["data"]["seed"] = "seed_ok.py"
+            (Path(tmp) / "run-data.json").write_text(json.dumps(d), encoding="utf-8")
+            code, out = build(tmp)
+        self.assertEqual(code, 1, out)
+        self.assertIn("error: data.seed must be an object", out)
 
     def test_ticket_page_without_seed_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
