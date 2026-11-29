@@ -21,6 +21,7 @@ A collection of commands and agents for Claude Code that streamline development 
 | `/wsbaser:thorough` | 3-pass verification checklist for correctness, edge cases, and maintainability |
 | `/wsbaser:generate-test-report` | Generate a comprehensive Allure-style HTML test report from browser test results in conversation |
 | `/wsbaser:calc-oracle` | Build a module's golden oracle cases from its oracle.yaml: drive public calculators and worked examples, cache dated responses, reconcile against the tie-breaker, write Golden/cases and reconciliation.md |
+| `/wsbaser:golden-tests` | Generate and run a module's golden test class from its approved cases, write failing cases to findings.md, and prove the suite catches a mutated threshold |
 
 ### Extending the review skills
 
