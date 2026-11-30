@@ -40,6 +40,10 @@ After the table, one bullet per family naming the code items it covers. An item 
 - `family-name`: ItemOne, ItemTwo
 ```
 
+## Layout file (`coverage.py --layout`)
+
+JSON object, one key per category (`endpoints`, `validators`, `warnings`, `pages`, `dialogs`): `{"repo": "be"|"fe", "dirs": [repo-relative dirs], "glob": "**/*.cs", "pattern": "regex, group 1 = identifier"}`. File-stem categories (pages, dialogs) omit `pattern` and may use `require` (text the file must contain), `stem_contains`, `exclude_stem`. A missing directory or a category with zero items is exit 2. See the docstring in `scripts/coverage.py`.
+
 ## Worked example
 
 ```markdown
