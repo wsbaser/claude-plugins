@@ -1,4 +1,5 @@
 import copy
+import re
 import json
 import shutil
 import tempfile
@@ -6,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from helpers import FIXTURES, run_script
-from contract import check_call, check_calls, load_schema, match_route
+from contract import check_call, check_calls, find_service, load_schema, match_route
 
 SCHEMA = FIXTURES / "contract" / "schema" / "demo.json"
 REQUESTS = FIXTURES / "contract" / "requests"
@@ -244,6 +245,41 @@ class Contract(unittest.TestCase):
             rc, out, err = run_script("contract.py", SCHEMA, d / name)
             self.assertEqual(rc, 0, err)
             self.assertTrue(out.rstrip().endswith("2 checked, 0 violations, 1 unmatched"), out)
+
+
+class FindService(unittest.TestCase):
+    FE = FIXTURES / "contract" / "fe"
+
+    @staticmethod
+    def route(method, path):
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        return next(r for r in schema["routes"] if r["method"] == method and r["path"] == path)
+
+    def line_of(self, where):
+        rel, n = where.rsplit(":", 1)
+        return (self.FE / rel).read_text(encoding="utf-8").splitlines()[int(n) - 1]
+
+    def test_preview_route_names_the_service_using_the_constant(self):
+        where = find_service(self.FE, self.route("POST", "api/demo/payslips/{employeeId:int}/preview"))
+        self.assertRegex(where, r"^src/7c\.FrontEnd\.Infrastructure/Services/PayslipService\.cs:\d+$")
+        self.assertIn("PreviewPayslip", self.line_of(where))
+
+    def test_exact_template_beats_prefix(self):
+        where = find_service(self.FE, self.route("GET", "api/demo/payslips"))
+        self.assertRegex(where, r"^src/7c\.FrontEnd\.Infrastructure/Services/PayslipListService\.cs:\d+$")
+        self.assertTrue(re.search(r"\bPayslips\b", self.line_of(where)), where)
+
+    def test_literal_outside_infrastructure_is_ignored(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        decoy = self.FE / "src" / "7c.FrontEnd.Web" / "Pages" / "Decoy.cs"
+        (d / "src" / "7c.FrontEnd.Web" / "Pages").mkdir(parents=True)
+        shutil.copy(decoy, d / "src" / "7c.FrontEnd.Web" / "Pages" / "Decoy.cs")
+        route = self.route("POST", "api/demo/payslips/{employeeId:int}/preview")
+        self.assertIsNone(find_service(d, route))
+
+    def test_unknown_route_is_none(self):
+        self.assertIsNone(find_service(self.FE, {"method": "GET", "path": "api/other/x"}))
 
 
 if __name__ == "__main__":

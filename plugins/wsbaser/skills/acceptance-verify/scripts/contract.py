@@ -373,5 +373,66 @@ def main(argv):
     return 1 if result["violations"] else 0
 
 
+# ---------------------------------------------------------------- FE service lookup
+
+_STRING_RE = re.compile(r'@\$?"(?:[^"]|"")*"|\$@"(?:[^"]|"")*"|\$?"(?:[^"\\\n]|\\.)*"')
+_CONST_RE = re.compile(r"\bconst\s+string\s+(\w+)\s*=")
+
+
+def _norm_route(text):
+    return re.sub(r"\{[^}]*\}", "{}", text.lstrip("/")).lower()
+
+
+def _literal_body(token):
+    return token[token.index('"') + 1 : -1]
+
+
+def _infrastructure_files(fe_root):
+    fe_root = Path(fe_root)
+    files = []
+    for d in fe_root.rglob("7c.FrontEnd.Infrastructure"):
+        if not d.is_dir():
+            continue
+        for f in d.rglob("*.cs"):
+            rel = f.relative_to(fe_root)
+            if not {"bin", "obj"} & set(rel.parts):
+                files.append((rel.as_posix(), f))
+    return sorted(set(files))
+
+
+def find_service(fe_root, route):
+    """"<path relative to fe_root>:<line>" of the FE Infrastructure service building `route`, or None."""
+    template = _norm_route(route["path"])
+    prefix = template.split("{", 1)[0]
+    files = [(rel, f.read_text(encoding="utf-8", errors="replace")) for rel, f in _infrastructure_files(fe_root)]
+    best = None  # (score, rel, line, line text)
+    for rel, text in files:
+        for m in _STRING_RE.finditer(text):
+            lit = _norm_route(_literal_body(m.group()))
+            if lit == template:
+                score = 2
+            elif "/" in prefix and lit.startswith(prefix):
+                score = 1
+            else:
+                continue
+            if best is None or score > best[0]:
+                line = text.count("\n", 0, m.start()) + 1
+                best = (score, rel, line, text.splitlines()[line - 1])
+    if best is None:
+        return None
+    _, rel, line, line_text = best
+    if rel.endswith("Service.cs"):
+        return f"{rel}:{line}"
+    const = _CONST_RE.search(line_text)
+    if const:
+        word = re.compile(rf"\b{re.escape(const.group(1))}\b")
+        for srel, stext in files:
+            if srel.endswith("Service.cs"):
+                for n, l in enumerate(stext.splitlines(), 1):
+                    if word.search(l):
+                        return f"{srel}:{n}"
+    return f"{rel}:{line}"
+
+
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
