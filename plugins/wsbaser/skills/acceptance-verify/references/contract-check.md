@@ -71,9 +71,9 @@ Matching is as lenient as ASP.NET Core: field and query names compare case-insen
 | `missing-query` | a required query parameter is absent or empty | `missing required query parameter "<name>"` |
 | `unknown-query` | a query parameter the route does not have | `unknown query parameter "<name>"`, plus did-you-mean |
 | `path-param-type` | a path parameter that is not an integer where the route says integer | `path parameter "<name>" is "<v>", expected integer` |
-| `bad-body` | the request body is not JSON (text), or JSON but not an object (reported at `(body)`) | `request body is not JSON` |
+| `bad-body` | the request body is text that is not JSON (at `(body)`) | `request body is not JSON` |
 
-Notes. `at` is a JSON path (`lines[0].code`), `?<name>` for a query parameter, `{<name>}` for a path parameter. Query values use `wrong-type` and `enum-value`; the text starts `query parameter "<name>"` instead of `field "<at>"`. In the query a member name of the enum (any case) is accepted, because ASP.NET Core query binding accepts names; a non-member name is `enum-value`. `enum-as-string` applies to JSON bodies only. An empty `req` on a body route is skipped (`capture.js` stores `""` for FormData and Blob bodies).
+Notes. `at` is a JSON path (`lines[0].code`), `?<name>` for a query parameter, `{<name>}` for a path parameter. Query values use `wrong-type` and `enum-value`; the text starts `query parameter "<name>"` instead of `field "<at>"`. In the query a member name of the enum (any case) is accepted, because ASP.NET Core query binding accepts names; a non-member name is `enum-value`. `enum-as-string` applies to JSON bodies only. A body that is JSON but not an object is `wrong-type` at `(body)` (`request body is <kind>, expected <Type>`). An empty `req` on a body route is skipped (`capture.js` stores `""` for FormData and Blob bodies).
 
 ## On a step
 
