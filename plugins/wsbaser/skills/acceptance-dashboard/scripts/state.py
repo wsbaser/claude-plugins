@@ -73,7 +73,7 @@ def decide(state, finding_id, decision, ticket="", reason="", now=None):
     new = copy.deepcopy(state)
     new["findings"][finding_id] = {
         "state": decision, "ticket": ticket, "reason": reason,
-        "decided": now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated": now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     return new
 
