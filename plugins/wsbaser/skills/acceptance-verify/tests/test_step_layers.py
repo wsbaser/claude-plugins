@@ -74,6 +74,18 @@ class StepLayers(unittest.TestCase):
         self.assertNotIn('"x"', r["http"][0]["res"])
         self.assertNotIn("calls", r)
 
+    def test_draft_http_wins_and_is_redacted(self):
+        e = dict(CALL, res='{"password": "x"}', req="Authorization: Bearer abc.def")
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL, CALL]})
+        self.put("results/drafts/1.1.json", {"http": [e]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(r["http"]), 1)
+        self.assertIn("[redacted]", r["http"][0]["res"])
+        self.assertNotIn('"x"', r["http"][0]["res"])
+        self.assertNotIn("abc.def", r["http"][0]["req"])
+        self.assertEqual(r["http"][0]["status"], 200)
+
     def test_api_step_without_call_prints_needs(self):
         self.put("results/drafts/1.1.json", {"checks": [CHECK]})
         rc, out, err, r = self.step("1.1")

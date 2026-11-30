@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from http_evidence import entries  # noqa: E402
+from http_evidence import entries, scrub  # noqa: E402
 
 
 def nums(args, flag):
@@ -126,9 +126,12 @@ def main():
     # What the runner did: the helper's recorded actions, unless the draft gives its own list.
     if raw.get("actions"):
         r["actions"] = raw["actions"]
-    for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds", "http"):
+    for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds"):
         if k in draft:
             r[k] = draft[k]
+    if draft.get("http"):  # the draft's own entries win, but never skip the redaction
+        r["http"] = [{k: scrub(v) if isinstance(v, str) else v for k, v in e.items()} if isinstance(e, dict) else e
+                     for e in draft["http"]]
     if layer == "sql":
         tables = r.get("tables") or []
         sql = [t for t in tables if str(t.get("source", "")).startswith("SQL:")]
