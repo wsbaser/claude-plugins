@@ -120,8 +120,19 @@ def parse(text):
     return rows
 
 
+def _read(path):
+    """Read without newline translation so line endings survive a rewrite."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
 def load(path):
-    return parse(Path(path).read_text(encoding="utf-8"))
+    return parse(_read(path))
 
 
 def next_row(rows, families=None):
@@ -200,7 +211,7 @@ def _main(argv):
     path, cmd, rest = Path(argv[0]), argv[1], argv[2:]
     if not path.is_file():
         raise CatalogueError(f"cannot read {path}")
-    text = path.read_text(encoding="utf-8")
+    text = _read(path)
     if cmd == "rows":
         print(json.dumps([asdict(r) for r in parse(text)], ensure_ascii=False, indent=2))
         return 0
@@ -224,7 +235,7 @@ def _main(argv):
         return 0
     if len(rest) != 2:
         raise CatalogueError("usage: catalogue.py <catalogue.md> mark-run <family> <run-id>")
-    path.write_text(mark_run(text, rest[0], rest[1]), encoding="utf-8")
+    _write(path, mark_run(text, rest[0], rest[1]))
     return 0
 
 

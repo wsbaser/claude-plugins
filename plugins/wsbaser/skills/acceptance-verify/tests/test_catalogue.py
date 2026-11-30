@@ -157,6 +157,18 @@ class Catalogue(unittest.TestCase):
         r = row(catalogue.load(p), "tax-card-monthly-preview")
         self.assertEqual((r.status, r.run), ("run", "r-9"))
 
+    def test_cli_mark_run_keeps_line_endings(self):
+        for eol in (b"\r\n", b"\n"):
+            original = TEXT.replace("\n", eol.decode()).encode("utf-8")
+            p = self._tmp()
+            p.write_bytes(original)
+            code, _, _ = run_script("catalogue.py", p, "mark-run", "tax-card-monthly-preview", "r-9")
+            self.assertEqual(code, 0)
+            a, b = original.split(eol), p.read_bytes().split(eol)
+            self.assertEqual(len(a), len(b))
+            self.assertEqual([i for i in range(len(a)) if a[i] != b[i]], [7])
+            self.assertEqual(p.read_bytes().count(b"\r\n"), original.count(b"\r\n"))
+
     def test_cli_rows_and_error(self):
         p = self._tmp()
         code, out, _ = run_script("catalogue.py", p, "rows")
