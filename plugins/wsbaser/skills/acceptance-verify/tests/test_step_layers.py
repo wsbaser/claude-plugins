@@ -86,6 +86,40 @@ class StepLayers(unittest.TestCase):
         self.assertNotIn("abc.def", r["http"][0]["req"])
         self.assertEqual(r["http"][0]["status"], 200)
 
+    def step_text(self, sid):
+        return (self.wd / "results" / "steps" / f"{sid}.json").read_text(encoding="utf-8")
+
+    def test_draft_http_nested_header_dropped(self):
+        e = dict(CALL, headers={"Authorization": "Bearer tok-nested-1234567890"},
+                 extra={"deep": {"token": "tok-deep-1234567890"}}, req={"password": "pw-in-dict"})
+        self.put("results/drafts/1.1.json", {"checks": [CHECK], "http": [e]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        h = r["http"][0]
+        self.assertNotIn("headers", h)
+        self.assertNotIn("extra", h)
+        self.assertEqual(set(h) - {"method", "url", "status", "ms", "req", "res", "full", "key", "ok"}, set())
+        text = self.step_text("1.1")
+        for secret in ("tok-nested", "tok-deep", "pw-in-dict"):
+            self.assertNotIn(secret, text)
+        self.assertEqual(h["status"], 200)
+
+    def test_url_query_secrets_redacted(self):
+        url = "/api/x?page=2&access_token=abc123&Code=xyz789&apikey=k1k1#top"
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [dict(CALL, url=url)]})
+        self.put("results/drafts/1.1.json", {"calls": [dict(CALL, url="/api/y?refresh_token=rrr999")]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["http"][0]["url"], "/api/x?page=2&access_token=[redacted]&Code=[redacted]&apikey=[redacted]#top")
+        self.assertEqual(r["http"][1]["url"], "/api/y?refresh_token=[redacted]")
+        self.put("results/drafts/1.1.json", {"http": [dict(CALL, url="https://dev.x/api?token=ttt555&q=1")]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["http"][0]["url"], "https://dev.x/api?token=[redacted]&q=1")
+        text = self.step_text("1.1")
+        for secret in ("abc123", "xyz789", "k1k1", "rrr999", "ttt555"):
+            self.assertNotIn(secret, text)
+
     def test_api_step_without_call_prints_needs(self):
         self.put("results/drafts/1.1.json", {"checks": [CHECK]})
         rc, out, err, r = self.step("1.1")

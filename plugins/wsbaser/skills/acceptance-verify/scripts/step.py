@@ -22,7 +22,8 @@ Fills in by itself, unless the draft says otherwise:
   acs      one verdict per AC when the checks carry an `ac` (from key.colAc) and the step covers several ACs
   shots    every <id>-<n>.webp in order; captions from the draft's "captions" list; the first one is the proof
   video    ui steps only: <id>.mp4 with dur = ms / 1000
-  http     the step's API calls (raw + draft `calls`, redacted, excerpted), --key / --ok as in http_evidence.py
+  http     the step's API calls (raw + draft `calls`, redacted, excerpted), --key / --ok as in http_evidence.py;
+           a draft's own `http` list wins, keeping only method, url, status, ms, req, res, full, key and ok
   layer    api, sql or ui
 Prints the step's status and anything the reader would miss (a failed step without a cause or summary).
 """
@@ -32,7 +33,26 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from http_evidence import entries, scrub  # noqa: E402
+from http_evidence import entries, scrub, scrub_url  # noqa: E402
+
+HTTP_KEYS = ("method", "url", "status", "ms", "req", "res", "full", "key", "ok")
+
+
+def draft_http(e):
+    """A draft's own `http` entry: only the known keys, every text in them redacted."""
+    if not isinstance(e, dict):
+        return scrub(e) if isinstance(e, str) else e
+    out = {}
+    for k in HTTP_KEYS:
+        if k not in e:
+            continue
+        v = e[k]
+        if isinstance(v, (dict, list)):
+            v = json.dumps(v, ensure_ascii=False)
+        if isinstance(v, str):
+            v = scrub(scrub_url(v) if k == "url" else v)
+        out[k] = v
+    return out
 
 
 def nums(args, flag):
@@ -130,8 +150,7 @@ def main():
         if k in draft:
             r[k] = draft[k]
     if draft.get("http"):  # the draft's own entries win, but never skip the redaction
-        r["http"] = [{k: scrub(v) if isinstance(v, str) else v for k, v in e.items()} if isinstance(e, dict) else e
-                     for e in draft["http"]]
+        r["http"] = [draft_http(e) for e in draft["http"]]
     if layer == "sql":
         tables = r.get("tables") or []
         sql = [t for t in tables if str(t.get("source", "")).startswith("SQL:")]

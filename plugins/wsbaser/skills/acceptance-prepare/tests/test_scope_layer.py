@@ -83,5 +83,22 @@ class ScopeLayer(unittest.TestCase):
         self.assertIn(".layer", TEMPLATE_HTML)
 
 
+    def _result_warnings(self, step_result):
+        errors, warnings = [], []
+        build.validate_results({"run": {"id": "r-1"}, "steps": {"1.2": step_result}}, ["1.2"], set(),
+                               None, (), errors, warnings)
+        return [w for w in warnings if "nothing to look at" in w]
+
+    def test_sql_pass_with_key_table_needs_no_shot(self):
+        check = {"what": "gross", "expected": "600000", "actual": "600000", "ok": True}
+        table = {"title": "Row", "cols": ["Id"], "rows": [["7"]], "source": "SQL: SELECT 1", "key": True}
+        self.assertEqual(self._result_warnings({"status": "pass", "layer": "sql", "checks": [check],
+                                                "tables": [table]}), [])
+        unkeyed = dict(table)
+        del unkeyed["key"]
+        self.assertEqual(len(self._result_warnings({"status": "pass", "layer": "sql", "checks": [check],
+                                                    "tables": [unkeyed]})), 1)
+        self.assertEqual(len(self._result_warnings({"status": "pass", "checks": [check]})), 1)
+
 if __name__ == "__main__":
     unittest.main()

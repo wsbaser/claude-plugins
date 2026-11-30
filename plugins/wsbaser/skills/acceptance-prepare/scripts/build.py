@@ -300,8 +300,9 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
                 errors.append(f"{where}: check '{c.get('what')}' corrects the page's expectation without 'why'")
         if st == "pass" and any(not c.get("ok") for c in checks):
             errors.append(f"{where}: passes although a check does not hold")
-        if st in ("pass", "fail") and not r.get("shots") and not r.get("http"):
-            warnings.append(f"{where}: {st} without a screenshot or API call; the viewer has nothing to look at")
+        key_table = any(isinstance(t, dict) and t.get("key") for t in r.get("tables") or [])
+        if st in ("pass", "fail") and not r.get("shots") and not r.get("http") and not key_table:
+            warnings.append(f"{where}: {st} without a screenshot, API call or key table; the viewer has nothing to look at")
         for i, sh in enumerate(r.get("shots") or []):
             need_file(sh.get("src"), f"{where} shot {i + 1}")
         for h in r.get("http") or []:

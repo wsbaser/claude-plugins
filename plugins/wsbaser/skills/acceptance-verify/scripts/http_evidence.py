@@ -5,7 +5,7 @@ Usage: python http_evidence.py <calls.json> <workdir> <run-id> <step-id> [--key 
 
 calls.json is what evaluate_script returned from `() => window.__av.take()`,
 saved with its filePath option. The bodies are already redacted by capture.js;
-this script redacts again, writes each full response to
+this script redacts again (bodies, and secret-looking query values in the URL), writes each full response to
 evidence/<run-id>/<step>-http-<n>.json, and prints the `http` list (with
 excerpts) to paste into results/steps/<step>.json.
 --key marks the calls (1-based) that prove the step; --ok marks expected
@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 SECRET = re.compile(r'(?i)"(password|passwd|secret|token|access_?token|refresh_?token|client_?secret|api_?key)"\s*:\s*"(?!\[redacted\])[^"]*"')
 EXCERPT = 3000
@@ -27,6 +28,25 @@ def scrub(text):
     text = SECRET.sub(lambda m: f'"{m.group(1)}": "[redacted]"', text or "")
     text = EMAIL.sub("[email]", text)
     return re.sub(r"(?i)(bearer\s+)[\w.\-=]+", r"\1[redacted]", text)
+
+
+URL_SECRETS = {"password", "passwd", "secret", "token", "access_token", "refresh_token", "client_secret",
+               "api_key", "apikey", "code"}
+
+
+def scrub_url(url):
+    """Replace the value of every secret-looking query parameter with [redacted]; the rest stays as it was."""
+    if not isinstance(url, str) or "?" not in url:
+        return url
+    base, _, rest = url.partition("?")
+    query, hash_, frag = rest.partition("#")
+    parts = []
+    for part in query.split("&"):
+        name, eq, _value = part.partition("=")
+        if eq and unquote_plus(name).strip().lower() in URL_SECRETS:
+            part = f"{name}=[redacted]"
+        parts.append(part)
+    return f"{base}?{'&'.join(parts)}{hash_}{frag}"
 
 
 def nums(args, flag):
@@ -42,7 +62,7 @@ def entries(raw, wd, run_id, step, key=(), ok=()):
     out = []
     for i, c in enumerate(raw, 1):
         res, req = scrub(c.get("res", "")), scrub(c.get("req", ""))
-        e = {"method": c.get("method"), "url": c.get("url"), "status": c.get("status"), "ms": c.get("ms"),
+        e = {"method": c.get("method"), "url": scrub_url(c.get("url")), "status": c.get("status"), "ms": c.get("ms"),
              "req": req[:EXCERPT], "res": res[:EXCERPT]}
         if len(res) > EXCERPT:
             name = f"{step}-http-{i}.json"
