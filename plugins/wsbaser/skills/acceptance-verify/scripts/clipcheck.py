@@ -79,6 +79,7 @@ def apply(wd, result_path):
         if c["error"] or not c["measured"]:
             note = f"The recording of this step is damaged ({c['error'] or 'no length'}) and is not shown."
             r.pop("video")
+            r["clipDropped"] = c["error"] or "no length"
         elif v.get("dur") and c["measured"] < COMPRESSED * v["dur"]:
             note = f"The recording plays compressed: {c['measured']} s for {v['dur']} s of work."
             v["dur"] = c["measured"]

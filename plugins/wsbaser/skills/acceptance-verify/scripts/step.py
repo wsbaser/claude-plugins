@@ -146,7 +146,7 @@ def main():
     # What the runner did: the helper's recorded actions, unless the draft gives its own list.
     if raw.get("actions"):
         r["actions"] = raw["actions"]
-    for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds"):
+    for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds", "severity", "contractChecked"):
         if k in draft:
             r[k] = draft[k]
     if draft.get("http"):  # the draft's own entries win, but never skip the redaction

@@ -27,6 +27,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "acceptance-prepare" / "scripts"))
 import build  # noqa: E402  (the shared page builder and validator)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit  # noqa: E402  (evidence grades)
+
 MAX_FILE = 15 * 1024 * 1024
 MAX_BATCH_FILES = 250
 MAX_BATCH_BYTES = 12 * 1024 * 1024  # larger single publishes failed with ECONNRESET
@@ -138,6 +141,13 @@ def main():
     if not run.get("artifact") and (prev.get("run") or {}).get("artifact"):
         run["artifact"] = prev["run"]["artifact"]
 
+    audits = audit.audit_workdir(wd, run)
+    leaked = [sid for sid, a in audits.items() if any(r["code"] == "credential" for r in a["reasons"])]
+    for sid in leaked:
+        print(f"error: step {sid}: a credential-looking string in the evidence")
+    if leaked:
+        sys.exit(1)
+
     new_steps = {}
     for f in sorted((wd / "results" / "steps").glob("*.json")):
         r = json.loads(f.read_text(encoding="utf-8"))
@@ -168,6 +178,7 @@ def main():
     if previous:
         run["previous"] = previous
 
+    run["audit"] = audit.summarize(steps)
     results = {"run": run, "values": values, "videos": videos, "records": records, "steps": steps}
     data["results"] = results
     live = manifest(wd)
@@ -204,6 +215,8 @@ def main():
 
     t = tally(results)
     print(f"results: " + ", ".join(f"{n} {k}" for k, n in t.items()) + (" (partial re-run)" if partial else ""))
+    a = run["audit"]
+    print(f"audit: {a['valid']} valid, {a['weak']} weak, {a['invalid']} invalid")
     print(f"publish: {len(send)} files, {total / 1048576:.1f} MB in {len(batches)} batch(es)"
           + (f"; removes {len(remove)} files of the earlier run" if remove else ""))
     print(f"plan: {wd / 'publish.json'}" + ("  (run in progress)" if run.get("inProgress") else ""))
