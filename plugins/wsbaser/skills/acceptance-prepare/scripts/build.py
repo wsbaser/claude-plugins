@@ -318,9 +318,67 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
                 errors.append(f"{where}: video '{vref.get('id')}' is not in results.videos")
             elif not (0 <= vref.get("t0", -1) <= vref.get("t1", -1)):
                 errors.append(f"{where}: video t0/t1 must satisfy 0 <= t0 <= t1")
+    validate_run_extras(res, ids, errors)
     missing = [i for i in ids if i not in (res.get("steps") or {})]
     if missing and not run.get("inProgress"):
         warnings.append(f"no automated result for steps {missing}; they show as 'not part of the automated run'")
+
+
+GRADES = ("valid", "weak", "invalid")
+FINDING_KEYS = ("id", "issue", "severity", "steps", "violates", "expected", "actual", "repro", "evidence",
+                "where", "families", "rootCause", "bugDraft")
+FINDING_SEVERITIES = ("wrong money", "wrong state", "wrong message", "cosmetic")
+
+
+def validate_run_extras(res, ids, errors):
+    """results.findings, run.audit, each step's audit grade and run.newlyFailing / newlyPassing."""
+    run = res.get("run") or {}
+    audit = run.get("audit")
+    if audit is not None:
+        for k in GRADES:
+            if not isinstance(audit.get(k), int) or isinstance(audit.get(k), bool):
+                errors.append(f"results.run.audit.{k} must be an integer count")
+    for sid, r in (res.get("steps") or {}).items():
+        grade = (r.get("audit") or {}).get("grade") if r.get("audit") is not None else None
+        if r.get("audit") is not None and grade not in GRADES:
+            errors.append(f"results step {sid}: audit.grade '{grade}' is not one of {list(GRADES)}")
+    for k in ("newlyFailing", "newlyPassing"):
+        v = run.get(k)
+        if v is None:
+            continue
+        if not isinstance(v, list):
+            errors.append(f"results.run.{k} must be a list of step ids")
+            continue
+        for sid in v:
+            if sid not in ids:
+                errors.append(f"results.run.{k} names step '{sid}' that does not exist")
+    found = res.get("findings")
+    if found is None:
+        return
+    if not isinstance(found, list):
+        errors.append("results.findings must be a list")
+        return
+    for i, f in enumerate(found):
+        where = f"results finding {i + 1}" + (f" ({f.get('id')})" if isinstance(f, dict) and f.get("id") else "")
+        if not isinstance(f, dict):
+            errors.append(f"{where}: must be an object")
+            continue
+        for k in FINDING_KEYS:
+            if k not in f:
+                errors.append(f"{where}: missing key '{k}'")
+        if "severity" in f and f["severity"] not in FINDING_SEVERITIES:
+            errors.append(f"{where}: severity '{f['severity']}' is not one of {list(FINDING_SEVERITIES)}")
+        if "steps" in f:
+            if not isinstance(f["steps"], list):
+                errors.append(f"{where}: steps must be a list of step ids")
+            else:
+                for sid in f["steps"]:
+                    if sid not in ids:
+                        errors.append(f"{where}: step '{sid}' does not exist")
+        if "bugDraft" in f:
+            summary = (f["bugDraft"] or {}).get("summary") if isinstance(f["bugDraft"], dict) else None
+            if not isinstance(summary, str) or not summary.startswith("Bug:"):
+                errors.append(f"{where}: bugDraft.summary must start with 'Bug:'")
 
 
 def resolve_domain(d, base_dir):

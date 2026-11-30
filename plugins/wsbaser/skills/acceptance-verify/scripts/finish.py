@@ -13,6 +13,7 @@ Reads   <workdir>/run-data.json            (from extract.py)
         <workdir>/results/steps/<id>.json  (one file per step)
         <workdir>/results/rca.json         (root cause and proposed fix per failed issue; optional while in progress)
 Writes  <workdir>/run-data.final.json
+        <workdir>/results/findings.json    (one entry per product issue, with a bug draft)
         <workdir>/<ticket>-acceptance.html
         <workdir>/publish.json             (file_path, root and the files batches for the Artifact tool)
 
@@ -29,6 +30,7 @@ import build  # noqa: E402  (the shared page builder and validator)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402  (evidence grades)
+import findings  # noqa: E402  (bug drafts)
 import regression  # noqa: E402  (newly failing / passing)
 
 MAX_FILE = 15 * 1024 * 1024
@@ -120,6 +122,8 @@ def attach_rca(wd, steps, new_steps, in_progress):
             fl = r.setdefault("failure", {})
             fl["rootCause"] = e.get("rootCause")
             fl["fix"] = e.get("fix")
+            if e.get("affects"):
+                fl["affects"] = list(e["affects"])
             if not fl.get("where") and (e.get("rootCause") or {}).get("where"):
                 fl["where"] = e["rootCause"]["where"][0]
     if not in_progress:
@@ -190,7 +194,12 @@ def main():
     snap = regression.read_snapshot(wd)
     base_run = snap if snap and snap["id"] == base_id else (prev.get("run") or {})
     run["diffBase"] = {"id": base_id, "finished": base_run.get("finished")} if base_id else None
-    results = {"run": run, "values": values, "videos": videos, "records": records, "steps": steps}
+    try:
+        found = findings.build_findings(data, steps, run)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+    results = {"run": run, "values": values, "videos": videos, "records": records, "steps": steps, "findings": found}
+    (wd / "results" / "findings.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     data["results"] = results
     live = manifest(wd)
     published = (files_of(prev) if partial else set()) | set(live["files"])
@@ -228,6 +237,7 @@ def main():
     print(f"results: " + ", ".join(f"{n} {k}" for k, n in t.items()) + (" (partial re-run)" if partial else ""))
     a = run["audit"]
     print(f"audit: {a['valid']} valid, {a['weak']} weak, {a['invalid']} invalid")
+    print(f"findings: {len(found)}")
     print(f"diff: {len(run['newlyFailing'])} newly failing, {len(run['newlyPassing'])} newly passing"
           + (f" (against {base_id})" if base_id else " (no earlier run)"))
     print(f"publish: {len(send)} files, {total / 1048576:.1f} MB in {len(batches)} batch(es)"
