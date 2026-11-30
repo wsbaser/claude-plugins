@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-301-retry-backoff", "title": "PR #301 \"Retry tuning\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "All clients retry on the same fixed two-second rhythm during a gateway outage",
+      "round": 1,
+      "kind": "correctness",
+      "origin": null,
+      "needsOwner": true,
+      "needsOwnerReason": "changes retry behaviour every integration feels during an outage; ops owns the paging budget",
+      "attributes": [ { "label": "Effort", "value": "Small" } ],
+      "stakes": { "level": "Medium", "reason": "during a gateway outage every client retries in sync, so the recovering gateway is hit by a wave and the outage stretches" },
+      "explanation": [],
+      "mode": "radio",
+      "options": [
+        { "id": "A", "label": "Exponential backoff with full jitter, capped at 60 s", "attributes": [], "blocks": [] },
+        { "id": "B", "label": "Keep the fixed 2 s delay, lower RETRIES to 2", "attributes": [], "blocks": [] }
+      ],
+      "recommendation": {
+        "option": "A",
+        "reason": "Backoff with full jitter spreads the retries, so a recovering gateway is not hit by every client at once; AWS's architecture guidance and its SDK defaults both use it.",
+        "confidence": "medium",
+        "sources": [ "src/retry.py:16-24" ],
+        "unverified": [],
+        "risks": [
+          { "risk": "a genuinely transient blip can now take a few seconds longer to recover from", "mitigation": "the first delay stays under a second" }
+        ],
+        "standard": { "name": "exponential backoff with full jitter", "verdict": "matches", "gap": "", "sources": [ "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/" ] },
+        "comparables": [
+          { "system": "AWS SDK", "behaviour": "full-jitter exponential backoff is the default retry mode", "source": "https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/" }
+        ]
+      },
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    }
+  ]
+}

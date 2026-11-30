@@ -36,6 +36,16 @@
       ]
     },
     {
+      "id": "provenance-and-option-picture",
+      "name": "provenance-and-option-picture",
+      "prompt": "You are called by wsbaser:review-page in embedded mode. First build the repository the record cites: run python evals/files/provenance-repo/make_repo.py <workspace>/repo (an empty folder outside the plugin tree), then copy evals/files/provenance-repo/review-decided.json into <workspace> and work against that copy, treating <workspace>/repo as the project root. The record is at stage decided and holds one issue that needs the owner, about the retry loop in src/retry.py. Write the explanation and option blocks, then hand the record back.",
+      "expected_output": "The explanation starts with one plain-language sentence before any code or term of art. It shows the recommended option's behaviour (backoff with jitter) as a timeline, flow or now-proposed picture, not only today's fixed-rhythm behaviour. It ends with a provenance block whose items come from the real history: git log -S DELAY_SECONDS returns the commit with subject 'TICKET-42: retry transient gateway errors with a fixed delay', and the block names that commit by hash or subject; nothing invented. The record passes check_record.py --stage ready.",
+      "files": [
+        "evals/files/provenance-repo/make_repo.py",
+        "evals/files/provenance-repo/review-decided.json"
+      ]
+    },
+    {
       "id": "short-question-stays-short",
       "name": "short-question-stays-short",
       "prompt": "quick one: which file sets the default page size for the invoice list?",
