@@ -22,6 +22,7 @@ A collection of commands and agents for Claude Code that streamline development 
 | `/wsbaser:generate-test-report` | Generate a comprehensive Allure-style HTML test report from browser test results in conversation |
 | `/wsbaser:calc-oracle` | Build a module's golden oracle cases from its oracle.yaml: drive public calculators and worked examples, cache dated responses, reconcile against the tie-breaker, write Golden/cases and reconciliation.md |
 | `/wsbaser:acceptance-catalogue` | Build a module's acceptance catalogue and check its coverage |
+| `/wsbaser:acceptance-dashboard` | Roll a module's signed acceptance runs, findings and golden results into one release-gate page |
 | `/wsbaser:golden-tests` | Generate and run a module's golden test class from its approved cases, write failing cases to findings.md, and prove the suite catches a mutated threshold |
 
 ### Extending the review skills
