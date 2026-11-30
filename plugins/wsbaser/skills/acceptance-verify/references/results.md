@@ -24,7 +24,7 @@
 }
 ```
 
-- `env.target` is `local` or `deployed`; `app` and `tenant` appear only for `deployed`. `scope` records `--layer`, `--step`, `--family` and `--resume`. Both are written by `scripts/scope.py`. This is the run record of where the run happened; the page's prepared run data (`meta`) never holds the environment, and no login or credential is stored anywhere (`scripts/scope.py` refuses an `--env` URL carrying a login, query or fragment).
+- `env.target` is `local` or `deployed`; `app` and `tenant` appear only for `deployed`. `scope` records `--layer`, `--step` (one id or the comma list as given), `--family` and `--resume`. Both are written by `scripts/scope.py`. This is the run record of where the run happened; the page's prepared run data (`meta`) never holds the environment, and no login or credential is stored anywhere (`scripts/scope.py` refuses an `--env` URL carrying a login, query or fragment).
 
 - `artifact` is the page's own link (the one you publish to). Each failed step and failed issue gets a **Copy fix prompt** button whose prompt names this link, so the next session can re-run and republish the same page. `finish.py` carries it over from the earlier run when left out.
 

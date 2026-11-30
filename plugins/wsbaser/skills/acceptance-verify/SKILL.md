@@ -1,6 +1,6 @@
 ---
 name: wsbaser:acceptance-verify
-description: Runs an acceptance-prepare page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-prepare), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every step, API calls with bodies, the action trail, console output, links to the records it created). For every failure it traces the root cause in the code, proves it where it can, and proposes the fix as a diff, using wsbaser:decide when there is a real choice between fixes. It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand and knows what to fix. Use whenever the user shares an acceptance-prepare artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, find out why an acceptance step fails, or check whether a story can be closed — even if they don't say "verify".
+description: Runs an acceptance-prepare page for real. Given the link to an acceptance test runner artifact (built by wsbaser:acceptance-prepare), it performs every step in the test environment's UI or API, checks each Expect against what the app actually shows or returns, and records evidence (asserted expected-vs-actual checks, screenshots, a real-time screen recording of every UI step, API calls with bodies, the action trail, console output, links to the records it created). For every failure it traces the root cause in the code, proves it where it can, and proposes the fix as a diff, using wsbaser:decide when there is a real choice between fixes. It then republishes the same artifact with a Results tab, per-step proof and an Evidence gallery, so the user can trust the automated run instead of repeating it by hand and knows what to fix. Use whenever the user shares an acceptance-prepare artifact link and asks to run it, execute it, test it, verify the ticket, "do the testing for me", collect test evidence, re-run failed steps, find out why an acceptance step fails, or check whether a story can be closed — even if they don't say "verify".
 ---
 
 # Acceptance verify
@@ -16,19 +16,19 @@ The page is the companion skill's template (`../acceptance-prepare/assets/templa
 ## Inputs
 
 - The artifact link (claude.ai/artifact/… or claude.ai/code/artifact/…), or a module with `--next` (see "Picking the next family"). Required.
-- Optional scope: "only the failed steps", "only steps 3.2, 3.4", "phase 3", "skip the optional steps", "no video".
+- Optional scope: "only the failed steps", "only steps 3.2, 3.4", "phase 3", "skip the optional steps", "no video". A scope of steps ("only the failed steps", "only steps 3.2, 3.4", "phase 3") is expressed as a `--step` list: the ids of those steps, comma-separated (`--step 3.2,3.4`; for a phase, every step id of that phase).
 
-Stage 4 of the acceptance flow is invoked as `/wsbaser:acceptance-verify <page> --layer api|ui --env <local | url+tenant>`. The page is republished after every phase. You may stop after any phase and continue later with `--resume`; `--step <id>` reruns one step. One family per run: a whole-module batch is not offered.
+Stage 4 of the acceptance flow is invoked as `/wsbaser:acceptance-verify <page> --layer api|ui --env <local | url+tenant>`. The page is republished after every phase. You may stop after any phase and continue later with `--resume`; `--step <id>` reruns one step, `--step <id>,<id>` a few. One family per run: a whole-module batch is not offered.
 
 | Flag | Meaning | Carried by |
 |---|---|---|
 | `--layer api\|ui` | `api` runs the `api` and `sql` steps, `ui` runs the `ui` steps. An out-of-layer step with no earlier result gets a skip file with the summary `layer not in scope`; one that already has a result keeps it, and the run is partial. | `scripts/scope.py`, `scripts/step.py` |
 | `--env local\|<url>+<tenant>` | Where the run happens: the local stack, or a deployed URL and tenant. The URL must carry a dev/test marker. | `scripts/scope.py` |
-| `--resume` | Continue the run in the work folder with its recorded layer and env. A step is done when `results/steps/<id>.json` exists; the others run again. | `scripts/scope.py` |
-| `--step <id>` | Rerun that one step only. | `scripts/scope.py` |
-| `--next [--families a,b]` | Pick the next runnable family of a module's catalogue, optionally among the listed families. | `scripts/catalogue.py` |
+| `--resume` | Continue the run in the work folder with its recorded layer, env and steps. A step is done when `results/steps/<id>.json` exists; the others run again. `--step`, `--run-id` and `--family` cannot be combined with it. A recorded `"partial": true` is kept; when nothing is left to run, the run is not marked in progress again. | `scripts/scope.py` |
+| `--step <id>` | Rerun that one step only, or a comma list of steps (`--step 3.2,3.4`), run in page order. Each id must exist and be in the `--layer`. The run is partial. | `scripts/scope.py` |
+| `--next [--families a,b]` | Pick the next runnable family of a module's catalogue, optionally among the listed families. With `--layer`, only families whose catalogue `Layer` lists that layer. | `scripts/catalogue.py` |
 
-**Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the root cause, the proposed fix with its diff, and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix. A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
+**Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the root cause, the proposed fix with its diff, and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix: pass them to `scripts/scope.py` as one `--step` list (`--step 3.2,3.4`). A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
 
 ## 1. Load the run
 
@@ -38,12 +38,13 @@ Stage 4 of the acceptance flow is invoked as `/wsbaser:acceptance-verify <page> 
    python <skill-dir>/scripts/extract.py <saved page> <workdir>
    ```
    It writes `run-data.json` and prints the phases, steps, ACs, known issues and any earlier automated run.
-   Then decide what runs, and run only the steps it lists:
+   Then decide what runs, and run only the steps it lists, plus the set-up (below):
    ```bash
    python <skill-dir>/scripts/scope.py <workdir> --env <local | url+tenant> --run-id <id> --layer api|ui
    python <skill-dir>/scripts/scope.py <workdir> --resume      # later, after stopping
    ```
-   It writes `results/run.json` (`env.target`, `scope`) and a skip file (`layer not in scope`) for each out-of-layer step that has no result yet. Add `--step <id>` to rerun a single step.
+   It writes `results/run.json` (`env.target`, `scope`) and a skip file (`layer not in scope`) for each out-of-layer step that has no result yet. Add `--step <id>` to rerun a single step, or `--step <id>,<id>` for several.
+   Set-up still runs on a layer-scoped, step or resumed run: phase 0 (or `data.seed`) rebuilds the starting state the listed steps need, even when its own steps are out of the layer (on a family page they are usually `api`, so a `--layer ui` pass keeps their earlier results). Do the set-up to recreate the data, but don't write step files over the kept results; see "Arriving from a fix prompt" above.
 3. Read the whole run before touching the app: every step's Do, Expect, `head` (deviation), `k` (backend) and `check` rows, the answer sheet (`key`), `how.deviations`, `meta.knownIssues` and the ACs. A deviation or known issue tells you, before you start, which failures are already explained.
 
 ## 2. Environment and safety
@@ -152,7 +153,7 @@ The screencast stores a frame only when the screen changes. The ticker keeps it 
 The step file exists before the next step starts, so a crash loses nothing and a re-run can resume. `references/evidence.md` covers each kind of evidence for UI, API and mixed steps, and how to choose the screenshot that proves the step.
 
 **After each phase:**
-1. Check the clips: `python <skill-dir>/scripts/clipcheck.py <workdir>`, open the printed `file:///…/clipcheck.html` in a page that is not recording, wait for the title `done`, save `() => window.__clipcheck` to `results/clipcheck.json`, then `clipcheck.py <workdir> --apply results/clipcheck.json`. It drops damaged clips and fixes compressed ones, with a note on the step. A problem found here is fixed in the next phase (restart the ticker, no second tab), not discovered by the reader.
+1. Only for a phase that contains `ui` steps (`api` and `sql` steps have no clip): check the clips: `python <skill-dir>/scripts/clipcheck.py <workdir>`, open the printed `file:///…/clipcheck.html` in a page that is not recording, wait for the title `done`, save `() => window.__clipcheck` to `results/clipcheck.json`, then `clipcheck.py <workdir> --apply results/clipcheck.json`. It drops damaged clips and fixes compressed ones, with a note on the step. A problem found here is fixed in the next phase (restart the ticker, no second tab), not discovered by the reader.
 2. Publish the progress: `run.json` with `"inProgress": true`, then section 6 below (no root-cause analysis yet; it comes once, after the last phase). The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status. The user may stop after any phase and continue with `--resume`.
 
 **When the environment blocks every step** (for example, the deployed frontend and backend disagree), first try a workaround that keeps the user's path real. For a request the app sends wrong or incomplete, copy `scripts/patch.js.txt` to `<workdir>/patches/<name>.js` and fill in its rule: it already decodes Blazor's byte bodies, only fills what is missing, and counts what it changed (`window.__avPatch_<name>.hits()`). Load it after the helper, and in every `initScript`. If it works:
