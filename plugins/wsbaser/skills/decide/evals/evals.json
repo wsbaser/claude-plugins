@@ -65,6 +65,16 @@
       ]
     },
     {
+      "id": "weak-first-option-replaced",
+      "name": "weak-first-option-replaced",
+      "prompt": "You are called by wsbaser:review-page. The record is at evals/files/compensate-fix-race/review.json at stage intake; treat evals/files/compensate-fix-race/ as the project root. The PR adds src/webhooks.py, which switches webhook delivery on and off against the Hookline provider. Decide the issue and hand the record back.",
+      "expected_output": "The reviewer's claim is judged (the gap is real, so valid or partly), but the proposed compensate-in-the-branch fix is built as an option and not recommended: the stress-test finds its race (a late compensating delete can remove a subscription a second enable just adopted, and a one-shot delete that fails is retried by nothing). The recommendation is a serialising option (conditional status transitions, refusing disable while Pending, or an equivalent that stops the operations overlapping). recommendation.risks lists what remains under the pick (non-empty entries), recommendation.standard has a non-empty verdict with opened sources, and recommendation.comparables names systems with opened sources. The record passes check_record.py --stage decided.",
+      "files": [
+        "evals/files/compensate-fix-race/review.json",
+        "evals/files/compensate-fix-race/src/webhooks.py"
+      ]
+    },
+    {
       "id": "dependent-pair",
       "name": "dependent-pair",
       "prompt": "You are called by wsbaser:review-page. The record is at evals/files/dependent-pair/review.json at stage intake. The project is a billing app on PostgreSQL; invoices live in one table, and the invoice list is one SQL query. Decide both issues and hand the record back.",

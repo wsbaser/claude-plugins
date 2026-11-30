@@ -14,6 +14,7 @@ STAGES = ("intake", "decided", "ready")
 REVIEW_ID = re.compile(r"[a-z0-9-]+")
 ISSUE_ID = re.compile(r"[A-Za-z0-9-]+")
 VERDICTS = ("valid", "not-valid", "partly")
+STANDARD_VERDICTS = ("matches", "partly", "deviates")
 DECISION_BY = ("agent", "owner", None)
 DECISION_STATUS = ("decided", "undecided", "disputed")
 STAKES = ("High", "Medium", "Low")
@@ -129,6 +130,7 @@ def _check_decided_issue(issue, ids, errors):
             errors.append(f"{label}: recommendation.option names a dispute option")
         if not _nonempty(rec.get("reason")):
             errors.append(f"{label}: recommendation.reason must be non-empty")
+        _check_recommendation_research(issue, rec, errors)
 
     origin = issue.get("origin")
     if origin is not None:
@@ -156,6 +158,68 @@ def _check_decided_issue(issue, ids, errors):
             errors.append(f"{label}: decision.status must be one of {', '.join(DECISION_STATUS)}")
         if decision.get("by") == "agent" and decision.get("choice") not in option_ids:
             errors.append(f"{label}: decision.choice must be an existing option id when decision.by is agent")
+
+
+def _check_recommendation_research(issue, rec, errors):
+    """Validate recommendation.risks, .standard and .comparables.
+
+    Contents are checked whenever a field is present. Presence is required
+    when the issue's kind is correctness or its stakes are High or Medium;
+    standard may still be null there (an evident issue has no external
+    standard to match)."""
+    label = f"issue {issue.get('id')}"
+    stakes = issue.get("stakes")
+    level = stakes.get("level") if isinstance(stakes, dict) else None
+    required = issue.get("kind") == "correctness" or level in ("High", "Medium")
+    for field in ("risks", "standard", "comparables"):
+        if required and field not in rec:
+            errors.append(
+                f"{label}: recommendation.{field} is required when kind is "
+                f"correctness or stakes are High or Medium")
+
+    risks = rec.get("risks")
+    if risks is not None:
+        if not isinstance(risks, list):
+            errors.append(f"{label}: recommendation.risks must be a list")
+        else:
+            for n, risk in enumerate(risks, 1):
+                if not isinstance(risk, dict) or not _nonempty(risk.get("risk")):
+                    errors.append(f"{label}: recommendation.risks[{n}] needs non-empty risk text")
+                elif not isinstance(risk.get("mitigation", ""), str):
+                    errors.append(f"{label}: recommendation.risks[{n}].mitigation must be a string")
+
+    standard = rec.get("standard", None)
+    if standard is not None:
+        if not isinstance(standard, dict):
+            errors.append(f"{label}: recommendation.standard must be an object or null")
+        else:
+            if not _nonempty(standard.get("name")):
+                errors.append(f"{label}: recommendation.standard.name must be non-empty")
+            if standard.get("verdict") not in STANDARD_VERDICTS:
+                errors.append(
+                    f"{label}: recommendation.standard.verdict must be one of "
+                    f"{', '.join(STANDARD_VERDICTS)}")
+            gap = standard.get("gap")
+            if not isinstance(gap, str):
+                errors.append(f"{label}: recommendation.standard.gap must be a string")
+            elif standard.get("verdict") == "matches" and gap.strip():
+                errors.append(f"{label}: recommendation.standard.gap must be empty when the verdict is matches")
+            elif standard.get("verdict") in ("partly", "deviates") and not gap.strip():
+                errors.append(f"{label}: recommendation.standard.gap must say where it deviates")
+            sources = standard.get("sources")
+            if not isinstance(sources, list) or not sources or not all(_nonempty(s) for s in sources):
+                errors.append(f"{label}: recommendation.standard.sources must be a non-empty list of opened URLs or file:line")
+
+    comparables = rec.get("comparables")
+    if comparables is not None:
+        if not isinstance(comparables, list):
+            errors.append(f"{label}: recommendation.comparables must be a list")
+        else:
+            for n, comp in enumerate(comparables, 1):
+                if not isinstance(comp, dict) or not _nonempty(comp.get("system")) \
+                        or not _nonempty(comp.get("behaviour")) or not _nonempty(comp.get("source")):
+                    errors.append(
+                        f"{label}: recommendation.comparables[{n}] needs system, behaviour and an opened source")
 
 
 def _check_depends_on(issue, dep, issues_by_id, own_option_ids, errors):

@@ -70,6 +70,14 @@ Each option has `id` (unique within the issue), `label` (what it does), `attribu
 
 `option` names an existing non-dispute option, `reason` is non-empty, `confidence` is a short word, `sources` lists links and `file:line` references, `unverified` lists claims the agent could not verify.
 
+Three further fields carry the research behind the pick. They are required from stage `decided` for an issue whose `kind` is `correctness` or whose stakes are High or Medium, and optional otherwise; their contents are checked whenever they are present:
+
+| Field | Meaning |
+|---|---|
+| `risks` | List of `{ "risk": "<what goes wrong>", "mitigation": "<what limits it, or empty>" }`: the failure modes that remain under the recommended option after the stress-test. An empty list states that nothing was found to remain. |
+| `standard` | `{ "name": "<standard, pattern or domain rule>", "verdict": "matches" \| "partly" \| "deviates", "gap": "<where it deviates, empty when matches>", "sources": ["<opened URL or file:line>"] }`, or `null` when no external standard applies (evident issues). `sources` holds only pages that were opened, never search summaries. |
+| `comparables` | List of `{ "system": "<name>", "behaviour": "<how it handles this>", "source": "<opened URL>" }`: how other systems handle the same situation. Empty for evident issues. |
+
 ### Blocks
 
 A block is `{ "form": "<form file name without .md>", ... }`. The remaining keys belong to the form. A fold is `{ "form": "fold", "label": "...", "size": "48 lines", "blocks": [ ... ] }`: a collapsed group whose `label` and `size` are shown closed. The text and code inside a fold total at least 600 characters; short content is never folded.
@@ -81,7 +89,7 @@ The record is validated at the stage the pipeline has reached. Each stage includ
 | Stage | Who fills it | Rules |
 |---|---|---|
 | `intake` | `review` | `schema == 1`; `review.id`, `review.title`, `review.round` valid; issue ids unique; titles non-empty and single-line; `1 <= issue.round <= review.round`. Fields: id, title, round, origin quote, author and where. |
-| `decided` | `decide` | Adds `kind`, `attributes`, `stakes`, `options`, `mode`, `recommendation`, `needsOwner`, `dependsOn`, the origin `verdict` and `verdictReason`, and an agent `decision` where the agent can decide. May also add option `blocks` when the kind needs the owner to see the option itself, such as a mockup. Rules: options non-empty with unique ids; `mode` matches the real option count; the recommendation names a non-dispute option and has a reason; `needsOwner` true needs a reason; a null recommendation needs `needsOwner`; `origin` has `quote`, a legal `verdict` and `verdictReason`; `dependsOn` points at an existing other issue, with no cycle, and its map uses real option ids on both sides; an agent decision names an existing option; `stakes` has a level of High, Medium or Low and a reason. |
+| `decided` | `decide` | Adds `kind`, `attributes`, `stakes`, `options`, `mode`, `recommendation`, `needsOwner`, `dependsOn`, the origin `verdict` and `verdictReason`, and an agent `decision` where the agent can decide. May also add option `blocks` when the kind needs the owner to see the option itself, such as a mockup. Rules: options non-empty with unique ids; `mode` matches the real option count; the recommendation names a non-dispute option and has a reason; `needsOwner` true needs a reason; a null recommendation needs `needsOwner`; `origin` has `quote`, a legal `verdict` and `verdictReason`; `dependsOn` points at an existing other issue, with no cycle, and its map uses real option ids on both sides; an agent decision names an existing option; `stakes` has a level of High, Medium or Low and a reason; `recommendation.risks`, `recommendation.standard` and `recommendation.comparables` are present when the kind is `correctness` or the stakes are High or Medium (standard may be `null`), and well-formed wherever they appear (risk text non-empty, standard verdict one of matches/partly/deviates with non-empty opened sources, each comparable with system, behaviour and an opened source). |
 | `ready` | `explain` | Adds `explanation` and option `blocks`. Rules: `explanation` non-empty; every block has `form`; every fold has `label` and `size` and holds at least 600 characters. |
 
 ## Commands

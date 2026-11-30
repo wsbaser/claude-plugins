@@ -93,5 +93,70 @@ class CheckRecord(unittest.TestCase):
         r = load(); r["issues"][2]["decision"]["choice"] = "nope"
         self.assertTrue(any("issue 3" in e and "decision" in e for e in validate(r, "decided")))
 
+
+class RecommendationResearch(unittest.TestCase):
+    """recommendation.risks / .standard / .comparables (see record.md)."""
+
+    def test_fixture_with_research_fields_is_valid(self):
+        self.assertEqual(validate(load(), "decided"), [])
+
+    def test_required_when_stakes_high(self):
+        for field in ("risks", "standard", "comparables"):
+            r = load(); del r["issues"][0]["recommendation"][field]
+            errors = validate(r, "decided")
+            self.assertTrue(any(f"recommendation.{field}" in e and "required" in e for e in errors), field)
+
+    def test_required_when_kind_correctness_even_at_low_stakes(self):
+        r = load()
+        issue = r["issues"][0]
+        issue["kind"] = "correctness"
+        issue["stakes"]["level"] = "Low"
+        del issue["recommendation"]["risks"]
+        self.assertTrue(any("recommendation.risks" in e and "required" in e for e in validate(r, "decided")))
+
+    def test_optional_for_low_stakes_other_kind(self):
+        r = load()
+        issue = r["issues"][0]
+        issue["stakes"]["level"] = "Low"
+        for field in ("risks", "standard", "comparables"):
+            issue["recommendation"].pop(field, None)
+        self.assertEqual(validate(r, "decided"), [])
+
+    def test_standard_may_be_null(self):
+        r = load(); r["issues"][0]["recommendation"]["standard"] = None
+        self.assertEqual(validate(r, "decided"), [])
+
+    def test_risk_text_must_be_non_empty(self):
+        r = load(); r["issues"][0]["recommendation"]["risks"] = [{"risk": "", "mitigation": "x"}]
+        self.assertTrue(any("risks[1]" in e for e in validate(r, "decided")))
+
+    def test_risks_must_be_a_list(self):
+        r = load(); r["issues"][0]["recommendation"]["risks"] = "none"
+        self.assertTrue(any("recommendation.risks must be a list" in e for e in validate(r, "decided")))
+
+    def test_standard_verdict_enum(self):
+        r = load(); r["issues"][0]["recommendation"]["standard"]["verdict"] = "ok"
+        self.assertTrue(any("standard.verdict" in e for e in validate(r, "decided")))
+
+    def test_standard_needs_sources(self):
+        r = load(); r["issues"][0]["recommendation"]["standard"]["sources"] = []
+        self.assertTrue(any("standard.sources" in e for e in validate(r, "decided")))
+
+    def test_standard_gap_empty_when_matches(self):
+        r = load(); r["issues"][0]["recommendation"]["standard"]["gap"] = "but not here"
+        self.assertTrue(any("gap must be empty" in e for e in validate(r, "decided")))
+
+    def test_standard_gap_required_when_deviates(self):
+        r = load()
+        std = r["issues"][0]["recommendation"]["standard"]
+        std["verdict"] = "deviates"; std["gap"] = ""
+        self.assertTrue(any("gap must say where" in e for e in validate(r, "decided")))
+
+    def test_comparable_needs_all_three_parts(self):
+        r = load()
+        r["issues"][0]["recommendation"]["comparables"] = [{"system": "Stripe", "behaviour": "", "source": "https://x"}]
+        self.assertTrue(any("comparables[1]" in e for e in validate(r, "decided")))
+
+
 if __name__ == "__main__":
     unittest.main()

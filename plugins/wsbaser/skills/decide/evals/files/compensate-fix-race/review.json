@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-120-webhook-switch", "title": "PR #120 \"Webhook delivery switch\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "When enable finishes after a disable, the Hookline subscription is never stored; reviewer proposes deleting it in that branch",
+      "round": 1,
+      "origin": {
+        "quote": "In the branch where the row is no longer Pending we just log and return, so the subscription created at Hookline is live and billed with no record of it. Simplest fix: call self._hookline.delete_subscription(sub_id) right there to compensate before returning. Please add that.",
+        "author": "reviewer",
+        "where": "src/webhooks.py:24-29"
+      }
+    }
+  ]
+}

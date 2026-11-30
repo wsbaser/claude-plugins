@@ -24,7 +24,7 @@ For each issue you decide, fill exactly these fields:
 - `kind`: the name of the kind file that matched (without `.md`), or the free text from triage when no file matched.
 - `attributes`, `stakes`, `mode`. `stakes` is `{ "level": "High" | "Medium" | "Low", "reason": "..." }`: the level and the one-line "what goes wrong, and for whom" from triage. The review page shows it as a pill and sorts by it.
 - `options`: each with `id`, `label` and `attributes`, plus `outcome`, `dispute` and `blocks` where section 6 and the kind file say.
-- `recommendation`: `option`, `reason`, `confidence`, `sources`, `unverified`.
+- `recommendation`: `option`, `reason`, `confidence`, `sources`, `unverified`, and — from the stress-test in section 7 — `risks`, `standard` and `comparables` (required for a `correctness` issue and for High or Medium stakes; see `record.md` for their shape).
 - `needsOwner` and `needsOwnerReason` (an empty string when `needsOwner` is `false`).
 - `dependsOn`: `null` or the parent with its map.
 - `origin.verdict` and `origin.verdictReason`, when the issue has an `origin`.
@@ -109,7 +109,23 @@ Write `verdictReason` with the evidence, `file:line` where it is code. A `not-va
 - Write option `blocks` only where the kind file asks for them.
 - Pick the best option on the evidence. The `reason` says why it beats the others, in one or two sentences. When a skill's advice shaped the pick, name the skill in the reason.
 
-## 7. Decide whether to ask
+## 7. Stress-test the pick
+
+The first time a recommendation is read critically must not be when the owner asks "do you see any risks?". Before writing the chosen option down, try to break it:
+
+- List how it fails: orderings and interleavings, a crash half-way, retries, cancelled calls that still complete remotely, data already stored under the old behaviour.
+- Check it against the standard or pattern found in section 3: matches, partly, or deviates — and where exactly.
+- Check it against the other issues' options in the record: an option that quietly contradicts what another issue decides is not a winner.
+
+If a fatal risk turns up, build a better option and recommend that one instead. Never keep a weak option and paper over it with a warning: the owner reads the recommendation, not the caveat.
+
+Then record what the stress-test found:
+
+- `recommendation.risks`: every failure mode that remains under the pick, each with its mitigation (or an empty mitigation when nothing limits it). An empty list is a statement that you looked and found nothing — never a default.
+- `recommendation.standard`: the standard's name, the verdict (`matches`, `partly`, `deviates`), the gap when it is not `matches`, and the opened sources. `null` only when no external standard applies, as for an evident issue.
+- `recommendation.comparables`: the systems from section 3 with how each handles the situation and the opened source.
+
+## 8. Decide whether to ask
 
 Apply `references/ask-rule.md`. It alone says when `needsOwner` is `true` and how to word `needsOwnerReason`. Read it every run; it changes.
 
@@ -118,7 +134,7 @@ Two cases on a re-think come before the ask rule, because the owner has already 
 - **The owner disputed the choice.** When the re-think keeps the choice the owner disputed, set `needsOwner: true` with `needsOwnerReason: "owner disputed in round <N>"`, N being the round the owner disputed in: one less than `review.round`, which the caller raised before calling you. Only the owner settles a dispute the agent did not give way on.
 - **The owner answered in a note** on an undecided issue. Map the note to an existing option, or add the owner's answer as a new real option; recommend that option and set `needsOwner: true` with a reason that says the answer came from the owner's note, so the owner confirms it on the page.
 
-## 8. Find dependencies
+## 9. Find dependencies
 
 An issue depends on another when its best answer changes with the other's answer. For each such pair:
 
@@ -128,14 +144,14 @@ An issue depends on another when its best answer changes with the other's answer
 - When the parent needs the owner, so does the child: `needsOwner: true`, `needsOwnerReason: "follows issue <parent id>"`, decision undecided, so the owner confirms the pair together. The page moves the child with the parent's answer either way; an agent-decided child follows the map and stays decided by the agent.
 - No loops. When an issue seems to depend on two others, pick the one that decides it.
 
-## 9. Record honestly
+## 10. Record honestly
 
 - Every claim traces to something you read. `sources` lists links and `file:line` references.
-- Cite only pages you opened. A claim taken from a search-result summary goes in `unverified`, marked "from search summaries, pages not opened", and its links stay out of `sources`.
+- Before citing a web source, open it — with the `web-fetch` agent when you have no fetch tool of your own. A claim taken from a search-result summary goes in `unverified`, marked "from search summaries, pages not opened", and its links stay out of `sources`, out of `standard.sources` and out of `comparables`. A search summary is a rumour: the page may say something else, or nothing at all.
 - What you could not verify goes in `recommendation.unverified`, one claim per entry.
 - `confidence` is one short word (`high`, `medium`, `low`) that matches what you found.
 
-## 10. Validate and hand back
+## 11. Validate and hand back
 
 1. Write the file back as UTF-8 JSON.
 2. Run `python <skills>/review-page/scripts/check_record.py <path to review.json> --stage decided`.
