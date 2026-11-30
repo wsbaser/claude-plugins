@@ -128,6 +128,19 @@ class GradeStep(unittest.TestCase):
             step["http"][0].update(extra)
             self.assertEqual(grade_step(step, run(), True)["grade"], "valid", extra)
 
+    def test_code_field_is_not_a_credential_key(self):
+        step = clean_ui_step()
+        step["values"] = {"code": "E-1042"}
+        step["http"][0]["res"] = '{"code": "E-1042"}'
+        self.assertEqual(grade_step(step, run(), True)["grade"], "valid")
+        for key in ("password", "token"):
+            step = clean_ui_step()
+            step["values"] = {key: "abc123"}
+            self.assertEqual(grade_step(step, run(), True)["grade"], "invalid", key)
+        step = clean_ui_step()
+        step["http"][0]["res"] = "/cb?code=abc123"
+        self.assertEqual(grade_step(step, run(), True)["grade"], "invalid")
+
     def test_expected_zero_or_false_counts_as_a_pair(self):
         for exp in (0, False, "0"):
             res = grade_step(clean_ui_step(checks=[{"what": "x", "expected": exp, "actual": exp, "ok": True}]), run(), True)

@@ -29,7 +29,7 @@ JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}")
 AWS = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 QUERY = re.compile(r"[?&]([\w.\-]+)=([^&#\s\"']*)")
 BASIC = re.compile(r"(?i)\bauthorization\s*:\s*basic\s+(?!\[redacted\])[\w.\-=+/]{4,}")
-CRED_KEYS = set(URL_SECRETS) | {"authorization", "cookie"}
+CRED_KEYS = (set(URL_SECRETS) - {"code"}) | {"authorization", "cookie"}  # `code` is business data as a key (employee code)
 AT_TOKEN = re.compile(r"\bAT\b|\bAT-")
 
 
