@@ -61,7 +61,7 @@ copied.
 
 | Field | Rule |
 |---|---|
-| `stateStore` | `file` (finding state in `results/dashboard-state.json`) or `db` (the page's `db` capability); `roll_up` writes `file`, the CLI sets `--store`. |
+| `stateStore` | `file` (finding state in `results/dashboard-state.json`) or `db` (the page's `db` capability); `roll_up` writes `file`, the CLI `--store` only records the configured value. The page header shows the store actually used at runtime, not this field. |
 | `matrix[]` | One entry per catalogue row, in file order. `layers` holds only the layers the row's `Layer` cell lists (`api` before `ui`). |
 | layer `state` | Not `signed`: the row status (`no code`, `open`, `prepared`, `run`). `signed`: `no-evidence` (no `run.json`), `stale-run` (catalogue `Run` ≠ `run.json` `id`), `fail` (an `open` acceptance finding affects this layer, or `audit.notAPass > 0`), else `pass`. |
 | layer `run`, `artifact`, `audit` | From `run.json` when read (`run` is its `id`); otherwise `run` is the catalogue `Run` cell and the other two are `null`. |
@@ -89,7 +89,8 @@ results folder, `--trx` or `--golden` path.
   `{"version": 1, "findings": {"<id>": {"state": "open|known|dismissed", "ticket": "", "reason": "", "updated": "<ISO>"}}, "snapshot": {"generated": "<ISO>", "findings": ["<id>"], "families": {"<family>/<layer>": "<run id>"}}}`.
   `known` needs the ticket text the user typed and `dismissed` a reason; nothing calls a ticket tracker.
 - **db**: the page's `db` capability, when the artifact roster offers it, holds the same records; the
-  CLI is run with `--store db` so the page header says so.
+  CLI is run with `--store db` to record it. The rollup reads decisions only from the `--state` file, so
+  before a roll-up the `dashboard/state` doc is moved into that file with `state.py <file> import <json>`.
 - The snapshot is written only with `--save-snapshot` (after a successful publish), so a failed
   publish does not use up "newly failing".
 

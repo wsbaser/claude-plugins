@@ -33,7 +33,7 @@ class SkillDocsTest(unittest.TestCase):
 
     def test_required_phrases(self):
         needles = ["catalogue.py", "rollup.py", "render.py", "--save-snapshot",
-                   "dashboard-state.json", "artifact-capabilities", "No tickets were filed",
+                   "dashboard-state.json", "state.py <state-file> import", "artifact-capabilities", "No tickets were filed",
                    "generate-test-report", "--store db", "dashboard/state", "nextSnapshot",
                    "session-10-acceptance-dashboard-skill-0jyou4/", "tax-card-monthly-preview"]
         needles += list(catalogue.STATUSES)

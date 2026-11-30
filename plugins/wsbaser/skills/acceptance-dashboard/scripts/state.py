@@ -85,6 +85,30 @@ def with_snapshot(state, generated, finding_ids, family_runs):
     return new
 
 
+def import_findings(state, doc):
+    """Merge the findings of a dashboard/state doc into state; imported entries replace existing ones."""
+    if not isinstance(doc, dict) or doc.get("version") != 1:
+        raise StateError("import: unsupported version")
+    findings = doc.get("findings", {})
+    if not isinstance(findings, dict):
+        raise StateError("import: findings must be an object")
+    new = copy.deepcopy(state)
+    for fid, rec in findings.items():
+        st = rec.get("state") if isinstance(rec, dict) else None
+        if st not in STATES:
+            raise StateError(f"import: finding {fid}: unknown state {st!r}")
+        ticket = str(rec.get("ticket") or "").strip()
+        reason = str(rec.get("reason") or "").strip()
+        if st == "known" and not ticket:
+            raise StateError(f"import: finding {fid}: known needs a ticket")
+        if st == "dismissed" and not reason:
+            raise StateError(f"import: finding {fid}: dismissed needs a reason")
+        new["findings"][fid] = {"state": st, "ticket": ticket if st == "known" else "",
+                                "reason": reason if st == "dismissed" else "",
+                                "updated": rec.get("updated") or ""}
+    return new
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Dashboard finding state file.")
     ap.add_argument("file")
@@ -95,11 +119,20 @@ def main(argv=None):
     d.add_argument("--ticket", default="")
     d.add_argument("--reason", default="")
     sub.add_parser("show")
+    i = sub.add_parser("import")
+    i.add_argument("json_file")
     a = ap.parse_args(argv)
     try:
         s = load(a.file)
         if a.cmd == "decide":
             s = decide(s, a.finding_id, a.decision, a.ticket, a.reason)
+            save(a.file, s)
+        elif a.cmd == "import":
+            try:
+                doc = json.loads(Path(a.json_file).read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                raise StateError(f"{a.json_file}: not valid JSON ({e})")
+            s = import_findings(s, doc)
             save(a.file, s)
         print(json.dumps(s, indent=2, sort_keys=True))
     except (StateError, OSError) as e:
