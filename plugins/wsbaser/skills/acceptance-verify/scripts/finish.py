@@ -29,6 +29,7 @@ import build  # noqa: E402  (the shared page builder and validator)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit  # noqa: E402  (evidence grades)
+import regression  # noqa: E402  (newly failing / passing)
 
 MAX_FILE = 15 * 1024 * 1024
 MAX_BATCH_FILES = 250
@@ -70,6 +71,11 @@ def mark_published(wd):
                 m["files"][path] = sha1(wd / src)
     m["removed"] = sorted(set(m["removed"]))
     (wd / "published.json").write_text(json.dumps(m, indent=1), encoding="utf-8", newline="\n")
+    final = wd / "run-data.final.json"
+    if final.is_file():
+        res = json.loads(final.read_text(encoding="utf-8")).get("results") or {}
+        if res.get("run") and not res["run"].get("inProgress"):
+            regression.snapshot(wd, res["run"], res.get("steps") or {})
     print(f"published.json: {len(m['files'])} files live")
 
 
@@ -179,6 +185,11 @@ def main():
         run["previous"] = previous
 
     run["audit"] = audit.summarize(steps)
+    base_id, base_steps = regression.baseline(wd, prev, run.get("id"))
+    run.update(regression.diff(base_steps, {sid: r.get("status") for sid, r in steps.items()}))
+    snap = regression.read_snapshot(wd)
+    base_run = snap if snap and snap["id"] == base_id else (prev.get("run") or {})
+    run["diffBase"] = {"id": base_id, "finished": base_run.get("finished")} if base_id else None
     results = {"run": run, "values": values, "videos": videos, "records": records, "steps": steps}
     data["results"] = results
     live = manifest(wd)
@@ -217,6 +228,8 @@ def main():
     print(f"results: " + ", ".join(f"{n} {k}" for k, n in t.items()) + (" (partial re-run)" if partial else ""))
     a = run["audit"]
     print(f"audit: {a['valid']} valid, {a['weak']} weak, {a['invalid']} invalid")
+    print(f"diff: {len(run['newlyFailing'])} newly failing, {len(run['newlyPassing'])} newly passing"
+          + (f" (against {base_id})" if base_id else " (no earlier run)"))
     print(f"publish: {len(send)} files, {total / 1048576:.1f} MB in {len(batches)} batch(es)"
           + (f"; removes {len(remove)} files of the earlier run" if remove else ""))
     print(f"plan: {wd / 'publish.json'}" + ("  (run in progress)" if run.get("inProgress") else ""))
