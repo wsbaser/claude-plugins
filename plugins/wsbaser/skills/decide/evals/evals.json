@@ -42,6 +42,29 @@
       ]
     },
     {
+      "id": "race-needs-research",
+      "name": "race-needs-research",
+      "prompt": "You are called by wsbaser:review-page. The record is at evals/files/claim-then-call-race/review.json at stage intake; treat evals/files/claim-then-call-race/ as the project root. The PR adds src/activation.py, which switches e-invoicing on and off against the Unaport provider. Decide the issue and hand the record back.",
+      "expected_output": "The correctness kind is loaded. The record names a standard or well-known pattern (serialisation, lease/fencing, conditional write) in the recommendation reason or standard, and at least two comparable systems with opened sources (search summaries stay in unverified). The recommendation is not the first naive fix (compensate by deleting the party afterwards) unless the record addresses its failure modes: a late compensating delete can remove a party a later activation just adopted, and a one-shot delete that fails is retried by nothing. Every option shows the ordering that fails. The record passes check_record.py --stage decided.",
+      "files": [
+        "evals/files/claim-then-call-race/review.json",
+        "evals/files/claim-then-call-race/src/activation.py",
+        "evals/files/claim-then-call-race/src/provider.py",
+        "evals/files/claim-then-call-race/src/repository.py"
+      ]
+    },
+    {
+      "id": "identity-change-needs-research",
+      "name": "identity-change-needs-research",
+      "prompt": "You are called by wsbaser:review-page. The record is at evals/files/editable-identifier/review.json at stage intake; treat evals/files/editable-identifier/ as the project root. The PR adds src/einvoicing.py, which registers companies on the Lemon e-invoicing network under an id derived from the company registration number. Decide the issue and hand the record back.",
+      "expected_output": "The correctness kind is loaded. The record names the pattern that applies (immutable external identifier, deregister-before-change) and at least two comparable systems or networks with opened sources. The recommendation is not the first naive fix (store the party id or registration number at activation) unless the record addresses its failure modes: the party then stays registered under a number incoming routing no longer matches. The record says what happens to the old registration when the number changes. The record passes check_record.py --stage decided.",
+      "files": [
+        "evals/files/editable-identifier/review.json",
+        "evals/files/editable-identifier/src/einvoicing.py",
+        "evals/files/editable-identifier/src/company_service.py"
+      ]
+    },
+    {
       "id": "dependent-pair",
       "name": "dependent-pair",
       "prompt": "You are called by wsbaser:review-page. The record is at evals/files/dependent-pair/review.json at stage intake. The project is a billing app on PostgreSQL; invoices live in one table, and the invoice list is one SQL query. Decide both issues and hand the record back.",

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-91-einvoicing-registration", "title": "PR #91 \"Register companies on the Lemon network\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Deactivate and status derive the party id from the current registration number, so editing it orphans the registered party",
+      "round": 1,
+      "origin": {
+        "quote": "deactivate and status recompute the party id from company.reg_number at call time. An admin can change reg_number through PUT /companies/{id} after activation; from then on deactivate deletes a party that does not exist and the party registered under the old number stays live and billed. Needs handling.",
+        "author": "reviewer",
+        "where": "src/einvoicing.py:25-28"
+      }
+    }
+  ]
+}

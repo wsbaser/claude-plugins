@@ -62,6 +62,10 @@ For an issue no kind file matches, look through the installed skill list and pic
 | In need of outside knowledge (best practice, library behaviour, a convention, domain rules) | Research on the web, scaled to the stakes: one or two sources for a cheap choice, more for a costly one. |
 | Important (high stakes or costly to reverse) | Both: the research and the skill the kind file names. |
 
+An issue whose answer picks a behaviour or a design pattern — concurrency, identity, data lifecycle, integration with an external provider, anything a user sees — is never "a local question", whatever its stakes. The code can only tell you what happens today, not what should happen, so reading it answers the wrong question. Treat such an issue as in need of outside knowledge and research and record three things: the standard, specification or well-known pattern that applies; how two or three comparable systems handle the same situation; and the domain rule (for this owner: Iceland first) or the business case. Evident issues stay exempt: the "decide now" row holds.
+
+When the caller passes the owner's own words asking for thorough research, give every non-evident issue the full research of the row above, even one you would otherwise size as local. The owner says this because a cheap first answer has burned them before; sizing down against their explicit ask is how a recommendation ends up re-litigated in follow-up questions.
+
 When a loaded kind file says to consult a skill, consult it for every issue of that kind that is not evident, and always for an important one. The kind file governs; the table is the floor.
 
 Stop researching when the pick is clear or when more sources stop changing it.
