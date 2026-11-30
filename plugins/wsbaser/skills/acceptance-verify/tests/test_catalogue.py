@@ -169,6 +169,29 @@ class Catalogue(unittest.TestCase):
             self.assertEqual([i for i in range(len(a)) if a[i] != b[i]], [7])
             self.assertEqual(p.read_bytes().count(b"\r\n"), original.count(b"\r\n"))
 
+    def test_next_layer_reads_layer_column(self):
+        rows = parse(set_cells(TEXT, "journal", status="prepared", priority="P1"))
+        self.assertEqual(next_row(rows).family, "journal")
+        self.assertEqual(next_row(rows, layer="api").family, "tax-card-monthly-preview")
+        self.assertEqual(next_row(rows, layer="ui").family, "journal")
+        self.assertEqual(next_row(rows, ["year-rollover", "journal"], layer="api").family, "year-rollover")
+        self.assertIsNone(next_row(rows, ["journal"], layer="api"))
+
+    def test_cli_next_layer_skips_other_layer_rows(self):
+        p = self._tmp(set_cells(TEXT, "journal", status="prepared", priority="P1"))
+        code, out, err = run_script("catalogue.py", p, "next", "--layer", "api")
+        self.assertEqual(code, 0, err)
+        data = json.loads(out)
+        self.assertEqual(data["family"], "tax-card-monthly-preview")
+        self.assertEqual(data["page"], "https://claude.ai/artifact/aaa")
+
+    def test_cli_next_layer_sql_refused(self):
+        code, out, err = run_script("catalogue.py", self._tmp(), "next", "--layer", "sql")
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith("error: "), err)
+        self.assertIn("api or ui", err)
+        self.assertEqual(out, "")
+
     def test_cli_rows_and_error(self):
         p = self._tmp()
         code, out, _ = run_script("catalogue.py", p, "rows")

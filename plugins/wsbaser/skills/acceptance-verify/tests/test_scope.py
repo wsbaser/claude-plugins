@@ -86,17 +86,33 @@ class Scope(unittest.TestCase):
             plan(fresh(), {}, step="2.1", layer="api")
         self.assertIn("not in layer", str(c.exception))
 
+    def test_step_list(self):
+        for step in ("1.2,1.1", ["1.2", "1.1"], " 1.1 , 1.2 "):
+            p = plan(fresh(), {}, step=step)
+            self.assertEqual(p.run, ["1.1", "1.2"], step)
+            self.assertIs(p.partial, True)
+        p = plan(fresh(True), {}, step="1.1,2.1")
+        self.assertEqual(p.run, ["1.1", "2.1"])
+        self.assertEqual(p.keep, ["1.2"])
+        with self.assertRaises(ScopeError) as c:
+            plan(fresh(), {}, step="1.1,9.9")
+        self.assertIn("no step 9.9", str(c.exception))
+        with self.assertRaises(ScopeError) as c:
+            plan(fresh(), {}, step="1.1,2.1", layer="api")
+        self.assertIn("step 2.1 is not in layer api", str(c.exception))
+        self.assertEqual(plan(fresh(), {}, step="1.2", layer="api").run, ["1.2"])
+
     def test_resume_skips_steps_with_results(self):
         done = {"1.1": result("1.1", {"A": "1"}), "1.2": result("1.2")}
         p = plan(fresh(), done, resume=True)
         self.assertEqual(p.run, ["2.1"])
-        self.assertEqual(p.resume_phase, 2)
+        self.assertEqual(p.resume_phase, 1)
         self.assertEqual(p.values, {"A": "1"})
 
     def test_resume_reruns_step_with_raw_only(self):
         p = plan(fresh(), {"1.1": result("1.1")}, resume=True)
         self.assertEqual(p.run, ["1.2", "2.1"])
-        self.assertEqual(p.resume_phase, 1)
+        self.assertEqual(p.resume_phase, 0)
 
     def test_resume_counts_skip_files(self):
         done = {"1.1": result("1.1"), "1.2": result("1.2"),
@@ -188,11 +204,60 @@ class Scope(unittest.TestCase):
         rc, out, err = self.cli("--resume")
         self.assertEqual(rc, 0, out + err)
         self.assertIn("steps: 1.2", out)
-        self.assertIn("resume from phase 1", out)
+        self.assertIn("resume from phase 0", out)
         self.assertEqual(self.run_json()["id"], "r-1")
         rc, out, err = self.cli("--resume", "--layer", "ui")
         self.assertEqual(rc, 1)
         self.assertIn("recorded layer api", out)
+
+    def test_cli_step_list(self):
+        rc, out, err = self.cli("--env", "local", "--run-id", "r-1", "--step", "1.2,1.1")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("steps: 1.1, 1.2", out)
+        rj = self.run_json()
+        self.assertEqual(rj["scope"]["step"], "1.2,1.1")
+        self.assertIs(rj["partial"], True)
+        (self.steps_dir() / "1.1.json").write_text(json.dumps(result("1.1")), encoding="utf-8")
+        rc, out, err = self.cli("--resume")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("steps: 1.2", out)
+        self.assertEqual(self.run_json()["scope"]["step"], "1.2,1.1")
+
+    def test_cli_resume_keeps_recorded_partial(self):
+        rc, out, err = self.cli("--env", "local", "--run-id", "r-1", "--layer", "api")
+        self.assertEqual(rc, 0, out + err)
+        rj = self.run_json()
+        rj["partial"] = True
+        (self.wd / "results" / "run.json").write_text(json.dumps(rj), encoding="utf-8")
+        rc, out, err = self.cli("--resume")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIs(self.run_json()["partial"], True)
+
+    def test_cli_resume_refuses_new_run_flags(self):
+        rc, out, err = self.cli("--env", "local", "--run-id", "r-1", "--layer", "api")
+        self.assertEqual(rc, 0, out + err)
+        before = (self.wd / "results" / "run.json").read_bytes()
+        files = sorted(p.name for p in self.steps_dir().iterdir())
+        for extra in (("--step", "1.1"), ("--run-id", "r-2"), ("--family", "payroll:x")):
+            rc, out, err = self.cli("--resume", *extra)
+            self.assertEqual(rc, 1, extra)
+            self.assertIn(f"error: {extra[0]} cannot be combined with --resume", out)
+            self.assertEqual((self.wd / "results" / "run.json").read_bytes(), before)
+            self.assertEqual(sorted(p.name for p in self.steps_dir().iterdir()), files)
+
+    def test_cli_resume_with_nothing_left_keeps_run_closed(self):
+        rc, out, err = self.cli("--env", "local", "--run-id", "r-1", "--layer", "api")
+        self.assertEqual(rc, 0, out + err)
+        for sid in ("1.1", "1.2"):
+            (self.steps_dir() / f"{sid}.json").write_text(json.dumps(result(sid)), encoding="utf-8")
+        rj = self.run_json()
+        del rj["inProgress"]
+        (self.wd / "results" / "run.json").write_text(json.dumps(rj), encoding="utf-8")
+        rc, out, err = self.cli("--resume")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("steps: (none)", out)
+        self.assertIn("nothing left to run", out)
+        self.assertNotIn("inProgress", self.run_json())
 
     def test_cli_resume_without_run_json(self):
         rc, out, err = self.cli("--resume")

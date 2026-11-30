@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """Decide which steps a verify run executes, and record the scope in the work folder.
 
-  scope.py <workdir> --env <local|url+tenant> --run-id <id> [--layer api|ui] [--step <id>] [--family <module:family>]
+  scope.py <workdir> --env <local|url+tenant> --run-id <id> [--layer api|ui] [--step <id>[,<id>…]] [--family <module:family>]
   scope.py <workdir> --resume [--layer ...] [--env ...]
 
 --layer api runs `api` and `sql` steps; --layer ui runs `ui` steps. It needs a `layer` on every step.
 An out-of-layer step that already has a result on the page (run-data.json results.steps) keeps it and
 the run is `partial`; one without a result gets a `skip` step file ("layer not in scope").
+--step takes one step id or a comma list (`3.2,3.4`); every id must exist and be in the layer. Those steps
+run in page order, the run is `partial`, and run.json `scope.step` records the list as given.
 --env is `local`, or `<url>+<tenant>` split at the last `+`; the URL must be http(s) and carry a
 dev/test marker, and no login, query string or fragment (those are refused). Only target, app and tenant reach run.json, never credentials.
 
 --resume reuses the work folder and run id from results/run.json, with its recorded --layer and --env
 (a different value is an error). A step is done when results/steps/<id>.json exists (a skip file counts);
 a raw file without a step file does not count, so that step runs again. The run continues with the
-in-scope steps that are not done; the first one's phase is "resume from phase N".
+in-scope steps that are not done; the first one's phase is "resume from phase N". --step, --run-id and
+--family cannot be combined with --resume. A `partial: true` already in run.json is kept. When nothing is
+left to run, `inProgress` is not set again.
 
 Everything is checked before anything is written. Errors print `error: ...` to stdout and exit 1.
 """
@@ -69,13 +73,23 @@ def _earlier_results(data):
     return {s.get("id") for s in steps if isinstance(s, dict)}
 
 
+def step_ids(step):
+    """--step as a list of ids: a single id, a comma list `a,b`, or a list."""
+    if not step:
+        return []
+    parts = step.split(",") if isinstance(step, str) else list(step)
+    return [p.strip() for p in parts if p and p.strip()]
+
+
 def plan(data, done, *, layer=None, step=None, resume=False):
     steps = data.get("steps") or []
     ids = [s["id"] for s in steps]
-    if resume and step:
-        raise ScopeError("--resume cannot be combined with --step")
-    if step and step not in ids:
-        raise ScopeError(f"no step {step} in run-data.json")
+    wanted_ids = step_ids(step)
+    if resume and wanted_ids:
+        raise ScopeError("--step cannot be combined with --resume")
+    for sid in wanted_ids:
+        if sid not in ids:
+            raise ScopeError(f"no step {sid} in run-data.json")
     if layer:
         if layer not in LAYER_SCOPE:
             raise ScopeError(f"--layer is api or ui; got {layer!r}")
@@ -84,21 +98,22 @@ def plan(data, done, *, layer=None, step=None, resume=False):
             raise ScopeError(f"--layer needs a layer on every step; no layer on step {', '.join(bare)}")
     by_id = {s["id"]: s for s in steps}
     in_layer = (lambda s: s.get("layer") in LAYER_SCOPE[layer]) if layer else (lambda s: True)
-    if step and not in_layer(by_id[step]):
-        raise ScopeError(f"step {step} is not in layer {layer}")
+    for sid in wanted_ids:
+        if not in_layer(by_id[sid]):
+            raise ScopeError(f"step {sid} is not in layer {layer}")
 
     have = _earlier_results(data)
-    p = Plan(partial=bool(step))
+    p = Plan(partial=bool(wanted_ids))
     for s in steps:
         sid = s["id"]
-        wanted = sid == step if step else in_layer(s)
+        wanted = sid in wanted_ids if wanted_ids else in_layer(s)
         if wanted:
             if not (resume and sid in done):
                 p.run.append(sid)
-        elif step is None and sid not in done:
+        elif not wanted_ids and sid not in done:
             # out of layer: keep an earlier result, else record a skip
             (p.keep if sid in have else p.skip).append(sid)
-        elif step is not None and sid in have:
+        elif wanted_ids and sid in have:
             p.keep.append(sid)
     if p.keep and layer:
         p.partial = True
@@ -149,6 +164,9 @@ def main(argv):
     done = {p.stem: _read_json(p) for p in sorted(steps_dir.glob("*.json"))} if steps_dir.is_dir() else {}
 
     if a.resume:
+        for flag, value in (("--step", a.step), ("--run-id", a.run_id), ("--family", a.family)):
+            if value is not None:
+                raise ScopeError(f"{flag} cannot be combined with --resume")
         if not run.get("id") or not isinstance(run.get("scope"), dict):
             raise ScopeError("nothing to resume: no results/run.json with a run id and scope")
         sc = run["scope"]
@@ -193,11 +211,13 @@ def main(argv):
         env.update(env_new)
         run["env"] = env
     run["scope"] = {"layer": layer, "step": step, "family": family, "resume": a.resume}
-    if p.partial:
+    if p.partial or (a.resume and run.get("partial")):
         run["partial"] = True
     else:
         run.pop("partial", None)
-    run["inProgress"] = True
+    finished = a.resume and not p.run
+    if not finished:
+        run["inProgress"] = True
     run_p.write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 
     print(f"run {run_id}")
@@ -208,6 +228,8 @@ def main(argv):
         print(f"kept from the earlier run: {', '.join(p.keep)}")
     if a.resume and p.resume_phase is not None:
         print(f"resume from phase {p.resume_phase}")
+    if finished:
+        print("nothing left to run: every in-scope step has a step file")
     if p.values:
         print(f"values: {json.dumps(p.values, ensure_ascii=False)}")
     return 0

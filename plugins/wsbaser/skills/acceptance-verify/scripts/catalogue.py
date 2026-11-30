@@ -11,7 +11,8 @@ CLI (errors print `error: ...` to stderr and exit 1):
         JSON list of all rows.
     catalogue.py <catalogue.md> next [--families a,b] [--layer api|ui]
         JSON {family, priority, status, page} for the best runnable family
-        (lowest priority number, file order on ties). Exit 2 with
+        (lowest priority number, file order on ties). With --layer only rows whose
+        Layer cell (comma-separated) lists that layer count; the layer is api or ui. Exit 2 with
         `no prepared or run family` on stderr when none is left.
     catalogue.py <catalogue.md> mark-run <family> <run-id>
         Sets Status to `run` and Run to <run-id>, rewriting the file in place.
@@ -25,6 +26,7 @@ from pathlib import Path
 COLUMNS = ("Family", "Layer", "Priority", "Oracle", "Pages", "Status", "Run", "Signed")
 STATUSES = ("no code", "open", "prepared", "run", "signed")
 RUNNABLE = ("prepared", "run")
+LAYERS = ("api", "ui")
 
 _SPLIT = re.compile(r"(?<!\\)\|")
 _BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
@@ -135,13 +137,21 @@ def load(path):
     return parse(_read(path))
 
 
-def next_row(rows, families=None):
+def layers_of(row):
+    return {p.strip().lower() for p in row.layer.split(",") if p.strip()}
+
+
+def next_row(rows, families=None, layer=None):
+    if layer is not None and layer.lower() not in LAYERS:
+        raise CatalogueError(f"--layer is api or ui; got {layer!r}")
     if families:
         known = {r.family for r in rows}
         unknown = [f for f in families if f not in known]
         if unknown:
             raise CatalogueError("unknown families: " + ", ".join(unknown))
         rows = [r for r in rows if r.family in families]
+    if layer is not None:
+        rows = [r for r in rows if layer.lower() in layers_of(r)]
     best = None
     for r in rows:
         if r.status in RUNNABLE and (best is None or r.priority < best.priority):
@@ -226,7 +236,7 @@ def _main(argv):
                 i += 2
             else:
                 raise CatalogueError(f"unexpected argument {rest[i]!r}")
-        r = next_row(parse(text), families)
+        r = next_row(parse(text), families, layer)
         if r is None:
             print("no prepared or run family", file=sys.stderr)
             return 2

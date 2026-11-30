@@ -31,7 +31,7 @@
   "steps": [
     {
       "id": "1.1",
-      "ph": 1,
+      "ph": 0,
       "t": "Request the preview",
       "ac": [
         "AC1"
@@ -43,7 +43,7 @@
     },
     {
       "id": "1.2",
-      "ph": 1,
+      "ph": 0,
       "t": "Read the stored row",
       "ac": [
         "AC1"
@@ -55,7 +55,7 @@
     },
     {
       "id": "2.1",
-      "ph": 2,
+      "ph": 1,
       "t": "See it on screen",
       "ac": [
         "AC1"
