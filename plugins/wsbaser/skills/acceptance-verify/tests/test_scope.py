@@ -129,7 +129,26 @@ class Scope(unittest.TestCase):
             parse_env("https://dev.my7c.is")
         self.assertIn("tenant", str(c.exception))
 
+    def test_env_credentials_refused(self):
+        with self.assertRaises(ScopeError) as c:
+            parse_env("https://user:secret@dev.my7c.is+martin")
+        self.assertIn("login", str(c.exception))
+        self.assertNotIn("secret", str(c.exception))
+        with self.assertRaises(ScopeError) as c:
+            parse_env("https://dev.my7c.is/?token=abc+t")
+        self.assertIn("query", str(c.exception))
+        with self.assertRaises(ScopeError):
+            parse_env("https://dev.my7c.is/#frag+t")
+
     # --- CLI
+    def test_cli_env_with_login_writes_nothing(self):
+        for env in ("https://user:secret@dev.my7c.is+t", "https://dev.my7c.is/?token=abc+t"):
+            rc, out, err = self.cli("--env", env, "--run-id", "r-1")
+            self.assertEqual(rc, 1)
+            self.assertNotIn("secret", out)
+            res = self.wd / "results"
+            self.assertFalse(res.exists() and [p for p in res.rglob("*") if p.is_file()])
+
     def test_cli_layer_writes_skip_and_run_json(self):
         rc, out, err = self.cli("--env", "local", "--run-id", "r-1", "--layer", "api")
         self.assertEqual(rc, 0, out + err)

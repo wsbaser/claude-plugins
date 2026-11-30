@@ -8,7 +8,7 @@
 An out-of-layer step that already has a result on the page (run-data.json results.steps) keeps it and
 the run is `partial`; one without a result gets a `skip` step file ("layer not in scope").
 --env is `local`, or `<url>+<tenant>` split at the last `+`; the URL must be http(s) and carry a
-dev/test marker. Only target, app and tenant reach run.json, never credentials.
+dev/test marker, and no login, query string or fragment (those are refused). Only target, app and tenant reach run.json, never credentials.
 
 --resume reuses the work folder and run id from results/run.json, with its recorded --layer and --env
 (a different value is an error). A step is done when results/steps/<id>.json exists (a skip file counts);
@@ -53,6 +53,10 @@ def parse_env(text):
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ScopeError(f"--env url must be http(s); got {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ScopeError("--env url must not carry a login (user:pass@); pass the login separately, it never goes into run.json")
+    if parsed.query or parsed.fragment or "?" in url or "#" in url:
+        raise ScopeError("--env url must not carry a query string or fragment; give the plain app address")
     if not any(m in parsed.hostname.lower() for m in MARKERS):
         raise ScopeError(f"{url} has no dev/test marker ({', '.join(MARKERS)}); deployed runs go only against dev/test")
     return {"target": "deployed", "app": url, "tenant": tenant.strip()}
