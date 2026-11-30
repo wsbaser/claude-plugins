@@ -1,0 +1,611 @@
+<title>Acceptance Dashboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one reading column, summary first. A tally strip, then the family x layer matrix,
+   then what is new, then ranked finding cards (severity stripe on the left edge), golden, warnings.
+   System fonts only: the page makes no external requests. */
+:root {
+  --page: #f4f6f9;
+  --surface: #ffffff;
+  --fg: #18212f;
+  --muted: #5b6676;
+  --faint: #8a94a3;
+  --line: #dfe4eb;
+  --line-strong: #c5ccd7;
+  --chip: #eceff4;
+  --accent: #2f5d8a;
+  --accent-soft: #e6eef7;
+  --pass: #1d7a45; --pass-soft: #e5f5ec;
+  --fail: #b42323; --fail-soft: #fdecec;
+  --warn: #a35b00; --warn-soft: #fdf1df;
+  --stale: #6b4fa0; --stale-soft: #f0ebf9;
+  --sev-money: #b42323; --sev-state: #c25a0c; --sev-message: #9a7a00; --sev-cosmetic: #6a7686;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.875rem; --fs-lg: 1rem; --fs-xl: 1.375rem;
+  --radius: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #10151d; --surface: #171e29; --fg: #e3e8ef; --muted: #9aa5b4; --faint: #6c7787;
+    --line: #263040; --line-strong: #364256; --chip: #212a38; --accent: #8db6e0; --accent-soft: #1c2a3c;
+    --pass: #5cc98a; --pass-soft: #15291f; --fail: #f07a7a; --fail-soft: #331a1c;
+    --warn: #e9a94e; --warn-soft: #2f2414; --stale: #b9a2e6; --stale-soft: #261f36;
+    --sev-money: #f07a7a; --sev-state: #f0a060; --sev-message: #e0c25a; --sev-cosmetic: #9aa5b4;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #10151d; --surface: #171e29; --fg: #e3e8ef; --muted: #9aa5b4; --faint: #6c7787;
+  --line: #263040; --line-strong: #364256; --chip: #212a38; --accent: #8db6e0; --accent-soft: #1c2a3c;
+  --pass: #5cc98a; --pass-soft: #15291f; --fail: #f07a7a; --fail-soft: #331a1c;
+  --warn: #e9a94e; --warn-soft: #2f2414; --stale: #b9a2e6; --stale-soft: #261f36;
+  --sev-money: #f07a7a; --sev-state: #f0a060; --sev-message: #e0c25a; --sev-cosmetic: #9aa5b4;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--page); color: var(--fg); font-family: var(--font-body); font-size: var(--fs-md);
+  line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+main { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; line-height: 1.25; }
+h1 { font-size: var(--fs-xl); font-weight: 650; }
+h2 { font-size: var(--fs-lg); font-weight: 650; }
+h3 { font-size: var(--fs-md); font-weight: 600; }
+section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.eyebrow { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.empty { color: var(--muted); font-style: italic; margin: 0; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* Summary */
+.header { display: flex; flex-direction: column; gap: 4px; }
+.tally { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px;
+  background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.tile { background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile .n { font-size: var(--fs-xl); font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.tile.pass .n { color: var(--pass); } .tile.fail .n { color: var(--fail); } .tile.warn .n { color: var(--warn); }
+.statusline { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: var(--fs-sm); color: var(--muted); }
+.statusline strong { color: var(--fg); font-weight: 600; }
+.store-note { font-size: var(--fs-sm); padding: 8px 12px; border-radius: var(--radius);
+  background: var(--accent-soft); color: var(--fg); display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+
+/* Badges */
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; background: var(--chip); color: var(--muted);
+  border: 1px solid transparent; }
+.badge.pass { background: var(--pass-soft); color: var(--pass); }
+.badge.fail { background: var(--fail-soft); color: var(--fail); }
+.badge.no-evidence { background: var(--warn-soft); color: var(--warn); }
+.badge.stale-run { background: var(--stale-soft); color: var(--stale); }
+.badge.muted-status { background: transparent; border-color: var(--line-strong); color: var(--faint); font-weight: 500; }
+.badge.new { background: var(--accent-soft); color: var(--accent); }
+.badge.flag { background: transparent; border-color: var(--line-strong); color: var(--muted); font-weight: 500; }
+.sev { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.sev-wrong-money { color: var(--sev-money); } .sev-wrong-state { color: var(--sev-state); }
+.sev-wrong-message { color: var(--sev-message); } .sev-cosmetic { color: var(--sev-cosmetic); }
+
+/* Matrix */
+.scroll-x { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; background: var(--surface); }
+tbody tr:last-child td { border-bottom: 0; }
+td.family { min-width: 180px; }
+.cell { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 130px; }
+.cell .meta { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.flags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Lists */
+ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+ul.plain li { padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; min-width: 0; }
+ul.plain li:last-child { border-bottom: 0; }
+.newgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.newgrid > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* Finding cards */
+.cards { display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--sev-cosmetic);
+  border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card.sev-wrong-money { border-left-color: var(--sev-money); }
+.card.sev-wrong-state { border-left-color: var(--sev-state); }
+.card.sev-wrong-message { border-left-color: var(--sev-message); }
+.card.decided { opacity: 0.78; }
+.card-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.card-top .id { margin-left: auto; color: var(--muted); }
+.issue { font-size: var(--fs-lg); font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+dl.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: var(--fs-sm); }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.evidence { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.decision { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px dashed var(--line); }
+.decision label { font-size: var(--fs-sm); color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+select, input[type="text"] { font: inherit; font-size: var(--fs-sm); color: var(--fg); background: var(--page);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 4px 8px; min-width: 0; }
+input[type="text"] { width: 14rem; max-width: 100%; }
+button { font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; border-radius: 4px;
+  padding: 5px 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); }
+button:hover { border-color: var(--accent); color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button.primary:hover { color: var(--surface); opacity: 0.9; }
+.msg { font-size: var(--fs-sm); }
+.msg.error { color: var(--fail); } .msg.ok { color: var(--pass); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Warnings */
+ul.warnings li { color: var(--warn); }
+#copy-fallback textarea { width: 100%; min-height: 8rem; font-family: var(--font-mono); font-size: var(--fs-xs);
+  background: var(--page); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 4px; padding: 8px; }
+#copy-fallback { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+@media (prefers-reduced-motion: no-preference) { button, .card { transition: opacity 120ms ease, border-color 120ms ease; } }
+</style>
+
+<main>
+  <section id="summary" aria-labelledby="summary-h">
+    <div class="header">
+      <span class="eyebrow">Acceptance dashboard</span>
+      <h1 id="summary-h">Module</h1>
+      <span class="muted" id="generated"></span>
+    </div>
+    <div class="tally" id="tally"></div>
+    <div class="statusline" id="bystatus"></div>
+    <div class="store-note" id="store-note">
+      <span id="store-text"></span>
+      <span id="store-mode" class="muted"></span>
+      <button type="button" id="copy-state" hidden>Copy state JSON</button>
+    </div>
+    <div class="panel" id="copy-fallback" hidden>
+      <label for="copy-fallback-text" class="muted">The clipboard is not available here. Select the text and copy it.</label>
+      <textarea id="copy-fallback-text" readonly></textarea>
+    </div>
+  </section>
+
+  <section id="matrix" aria-labelledby="matrix-h">
+    <div class="section-head"><h2 id="matrix-h">Families by layer</h2>
+      <span class="muted">Only signed rows show a result; other rows show their catalogue status.</span></div>
+    <div class="panel scroll-x"><table id="matrix-table"></table></div>
+  </section>
+
+  <section id="new" aria-labelledby="new-h">
+    <div class="section-head"><h2 id="new-h">New since the last dashboard</h2></div>
+    <div class="newgrid">
+      <div><h3>Newly failing steps</h3><div class="panel" id="new-steps"></div></div>
+      <div><h3>New open findings</h3><div class="panel" id="new-findings"></div></div>
+    </div>
+  </section>
+
+  <section id="findings" aria-labelledby="findings-h">
+    <div class="section-head"><h2 id="findings-h">Findings</h2>
+      <span class="muted" id="findings-count"></span></div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="golden" aria-labelledby="golden-h">
+    <div class="section-head"><h2 id="golden-h">Golden cases</h2>
+      <span class="muted" id="golden-rate"></span></div>
+    <div class="panel" id="golden-list"></div>
+  </section>
+
+  <section id="warnings" aria-labelledby="warnings-h">
+    <div class="section-head"><h2 id="warnings-h">Warnings</h2></div>
+    <div class="panel" id="warnings-list"></div>
+  </section>
+</main>
+
+<script>
+window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
+</script>
+<script>
+(function () {
+  "use strict";
+  var D = window.__DASHBOARD__ || {};
+  var STATES = ["open", "known", "dismissed"];
+  var STATE_DOC = "dashboard/state";
+  var FILE_NAME = "results/dashboard-state.json";
+  var findings = Array.isArray(D.findings) ? D.findings : [];
+  var byId = {};
+  findings.forEach(function (f) { byId[f.id] = f; });
+
+  // Decisions in the dashboard-state.json "findings" shape: {id: {state, ticket, reason, updated}}.
+  var decisions = {};
+  (Array.isArray(D.orphans) ? D.orphans : []).forEach(function (o) {
+    decisions[o.id] = { state: o.state, ticket: o.ticket || "", reason: o.reason || "", updated: o.updated || "" };
+  });
+  findings.forEach(function (f) {
+    if (f.state && f.state !== "open") {
+      decisions[f.id] = { state: f.state, ticket: f.ticket || "", reason: f.reason || "", updated: f.updated || "" };
+    }
+  });
+
+  var dbDoc = null;          // DocumentReference when the db capability is available
+  var writeChain = Promise.resolve();
+
+  // ---------- DOM helpers (all data goes in through textContent) ----------
+  function el(tag, attrs) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        var v = attrs[k];
+        if (v === null || v === undefined || v === false) return;
+        if (k === "text") node.textContent = String(v);
+        else if (k === "className") node.className = v;
+        else node.setAttribute(k, String(v));
+      });
+    }
+    for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
+    return node;
+  }
+  function append(node) {
+    for (var i = 1; i < arguments.length; i++) {
+      var child = arguments[i];
+      if (child === null || child === undefined || child === false) continue;
+      if (Array.isArray(child)) { child.forEach(function (c) { append(node, c); }); continue; }
+      node.appendChild(typeof child === "object" ? child : document.createTextNode(String(child)));
+    }
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function $(id) { return document.getElementById(id); }
+  function isHttpUrl(u) { return typeof u === "string" && /^https?:\/\//i.test(u.trim()); }
+  function link(u, label) {
+    if (!isHttpUrl(u)) return el("span", { className: "mono", text: label || String(u) });
+    return el("a", { href: u.trim(), target: "_blank", rel: "noopener noreferrer", text: label || u });
+  }
+  function slug(s) { return String(s || "").replace(/[^a-z0-9]+/gi, "-").toLowerCase(); }
+  function nowIso() { return new Date().toISOString().replace(/\.\d{3}Z$/, "Z"); }
+  function textOf(v) {
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof v === "object" && !Array.isArray(v)) {
+      var t = v.text !== undefined ? textOf(v.text) : JSON.stringify(v);
+      return v.source ? t + " (" + v.source + ")" : t;
+    }
+    if (Array.isArray(v)) return v.map(textOf).join(", ");
+    return String(v);
+  }
+  function emptyNote(container, text) { append(container, el("p", { className: "empty", style: "padding:10px 12px", text: text })); }
+
+  // ---------- Clipboard ----------
+  function copyText(text, msgNode) {
+    function fallback() {
+      var box = $("copy-fallback"), area = $("copy-fallback-text");
+      area.value = text;
+      box.hidden = false;
+      area.focus();
+      area.select();
+      if (msgNode) { msgNode.className = "msg"; msgNode.textContent = "Select the text below and copy it."; }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          if (msgNode) { msgNode.className = "msg ok"; msgNode.textContent = "Copied"; }
+        }, fallback);
+        return;
+      }
+    } catch (e) { /* fall through */ }
+    fallback();
+  }
+  function bugDraftText(f) {
+    var b = f.bugDraft || {};
+    var lines = [textOf(b.summary) || ("Bug: " + (f.issue || f.id)), ""];
+    if (b.repro) lines.push("Steps to reproduce:", textOf(b.repro), "");
+    lines.push("Expected: " + textOf(b.expected !== undefined ? b.expected : f.expected));
+    lines.push("Actual: " + textOf(b.actual !== undefined ? b.actual : f.actual));
+    var where = textOf(b.whereToStart || f.where);
+    if (where) lines.push("Where to start: " + where);
+    var ev = evidenceList(f);
+    if (ev.length) lines.push("Evidence: " + ev.join(" "));
+    lines.push("Finding: " + f.id);
+    return lines.join("\n");
+  }
+  function evidenceList(f) {
+    var ev = f.evidence;
+    if (!ev) return [];
+    return (Array.isArray(ev) ? ev : [ev]).map(textOf).filter(Boolean);
+  }
+
+  // ---------- State: db capability when present, otherwise in memory ----------
+  function withTimeout(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject({ code: "timeout", message: "the db did not answer" }); }, ms);
+      p.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
+  async function connectDb() {
+    if (!window.claude || typeof window.claude.use !== "function") return null;
+    try {
+      var db = await window.claude.use("db");
+      return db ? db.doc(STATE_DOC) : null;
+    } catch (e) { return null; }
+  }
+  // Resolves the stored decisions ({id: record}) from the db, or null when the db is not used.
+  async function loadState() {
+    dbDoc = await connectDb();
+    if (!dbDoc) return null;
+    try {
+      var snap = await withTimeout(dbDoc.get(), 10000);
+      var data = snap.exists ? snap.data() : null;
+      return (data && data.findings && typeof data.findings === "object") ? data.findings : {};
+    } catch (e) {
+      dbDoc = null;
+      return null;
+    }
+  }
+  function validate(decision, ticket, reason) {
+    if (STATES.indexOf(decision) < 0) return "unknown state " + JSON.stringify(decision) + "; expected one of " + STATES.join(", ");
+    if (decision === "known" && !ticket) return "known needs a ticket";
+    if (decision === "dismissed" && !reason) return "dismissed needs a reason";
+    return null;
+  }
+  // Applies a decision in memory and, with the db, stores it. Resolves {where: "db"|"memory"};
+  // rejects {message} when the decision is refused.
+  function saveDecision(id, decision, ticket, reason) {
+    ticket = String(ticket || "").trim();
+    reason = String(reason || "").trim();
+    var err = validate(decision, ticket, reason);
+    if (err) return Promise.reject({ message: err, refused: true });
+    var rec = { state: decision, ticket: decision === "known" ? ticket : "",
+                reason: decision === "dismissed" ? reason : "", updated: nowIso() };
+    decisions[id] = rec;
+    var f = byId[id];
+    if (f) { f.state = rec.state; f.ticket = rec.ticket; f.reason = rec.reason; }
+    if (!dbDoc) return Promise.resolve({ where: "memory" });
+    var doc = dbDoc;
+    var patch = {}; patch[id] = rec;
+    var job = writeChain.then(async function () {
+      var snap = await doc.get();
+      if (snap.exists) await doc.update({ findings: patch });
+      else await doc.set({ version: 1, findings: patch });
+      return { where: "db" };
+    });
+    writeChain = job.catch(function () {});
+    return job.catch(function (e) {
+      showFallback();
+      return { where: "memory", dbError: (e && (e.code || e.message)) || "error" };
+    });
+  }
+  // The "findings" object of dashboard-state.json, ids sorted.
+  function stateJson() {
+    var out = {};
+    Object.keys(decisions).sort().forEach(function (id) {
+      var r = decisions[id];
+      out[id] = { state: r.state, ticket: r.ticket || "", reason: r.reason || "", updated: r.updated || "" };
+    });
+    return JSON.stringify(out, null, 2);
+  }
+  function showFallback() {
+    $("copy-state").hidden = false;
+    $("store-mode").textContent = "Decisions apply on this page only. Copy state JSON and paste it as the \"findings\" object of " + FILE_NAME + " to keep them.";
+  }
+
+  // ---------- Summary ----------
+  function renderSummary() {
+    $("summary-h").textContent = D.module ? "Module " + D.module : "Acceptance dashboard";
+    $("generated").textContent = D.generated ? "Generated " + D.generated : "";
+    var c = D.counts || {};
+    var openCount = findings.filter(function (f) { return f.state === "open"; }).length;
+    var g = D.golden || {};
+    var tiles = [
+      ["Families", c.families, ""], ["Signed, pass", c.signedPass, "pass"],
+      ["Signed, fail", c.signedFail, "fail"], ["Signed, no evidence", c.signedNoEvidence, "warn"],
+      ["Open findings", openCount, openCount ? "fail" : ""],
+      ["Golden agreement", g.rate === null || g.rate === undefined ? "n/a" : Math.round(g.rate * 100) + " %", ""]
+    ];
+    var tally = $("tally"); clear(tally);
+    tiles.forEach(function (t) {
+      append(tally, el("div", { className: "tile " + t[2] },
+        el("span", { className: "n", text: t[1] === undefined ? 0 : t[1] }), el("span", { className: "l", text: t[0] })));
+    });
+    var bs = $("bystatus"); clear(bs);
+    Object.keys(c.byStatus || {}).forEach(function (k) {
+      append(bs, el("span", null, el("strong", { text: c.byStatus[k] }), " " + k));
+    });
+    append(bs, el("span", { text: g.rateText || "no golden results" }));
+    $("store-text").textContent = "Finding state is kept in: " + (D.stateStore === "db" ? "db" : FILE_NAME);
+  }
+
+  // ---------- Matrix ----------
+  var SIGNED_STATES = ["pass", "fail", "no-evidence", "stale-run"];
+  function stateBadge(s) {
+    var cls = SIGNED_STATES.indexOf(s) >= 0 ? s : "muted-status";
+    return el("span", { className: "badge " + cls, text: s || "unknown" });
+  }
+  function renderMatrix() {
+    var rows = Array.isArray(D.matrix) ? D.matrix : [];
+    var table = $("matrix-table"); clear(table);
+    if (!rows.length) { append(table, el("tbody", null, el("tr", null, el("td", { className: "empty", text: "The catalogue has no rows." })))); return; }
+    var layers = [];
+    rows.forEach(function (r) { (r.layers || []).forEach(function (l) { if (layers.indexOf(l.layer) < 0) layers.push(l.layer); }); });
+    layers.sort(function (a, b) { var o = { api: 0, ui: 1 }; return ((a in o ? o[a] : 9) - (b in o ? o[b] : 9)) || (a < b ? -1 : 1); });
+    var head = el("tr", null, el("th", { scope: "col", text: "Family" }), el("th", { scope: "col", text: "Status" }));
+    layers.forEach(function (l) { append(head, el("th", { scope: "col", text: l })); });
+    append(table, el("thead", null, head));
+    var body = el("tbody");
+    rows.forEach(function (r) {
+      var tr = el("tr", null,
+        el("td", { className: "family" }, el("div", { className: "mono", text: r.family }),
+          r.priority !== undefined && r.priority !== null ? el("div", { className: "muted", style: "font-size:var(--fs-xs)", text: "Priority " + r.priority }) : null),
+        el("td", null, r.status === "signed" ? stateBadge(r.result) : stateBadge(r.status),
+          r.status === "signed" ? el("div", { className: "muted", style: "font-size:var(--fs-xs)", text: "signed" }) : null));
+      layers.forEach(function (name) {
+        var l = (r.layers || []).filter(function (x) { return x.layer === name; })[0];
+        if (!l) { append(tr, el("td", { className: "muted", text: "—" })); return; }
+        var cell = el("div", { className: "cell" }, stateBadge(l.state));
+        if (l.run) append(cell, el("span", { className: "meta mono", text: "run " + l.run }));
+        if (l.audit) {
+          var a = l.audit;
+          append(cell, el("span", { className: "meta", text: (a.valid || 0) + " valid, " + (a.weak || 0) + " weak, " + (a.invalid || 0) + " invalid, " + (a.notAPass || 0) + " not a pass" }));
+        }
+        if (l.flags && l.flags.length) {
+          append(cell, el("span", { className: "flags" }, l.flags.map(function (fl) { return el("span", { className: "badge flag", text: fl }); })));
+        }
+        if (isHttpUrl(l.artifact)) append(cell, link(l.artifact, "Run page"));
+        append(tr, el("td", null, cell));
+      });
+      append(body, tr);
+    });
+    append(table, body);
+  }
+
+  // ---------- New ----------
+  function renderNew() {
+    var nf = D.newlyFailing || {};
+    var steps = Array.isArray(nf.steps) ? nf.steps : [];
+    var ids = Array.isArray(nf.findings) ? nf.findings : [];
+    var s = $("new-steps"); clear(s);
+    if (!steps.length) emptyNote(s, "No newly failing steps.");
+    else append(s, el("ul", { className: "plain" }, steps.map(function (st) {
+      return el("li", null, el("span", { className: "mono", text: "step " + st.step }),
+        el("span", { text: st.family + " / " + st.layer }), el("span", { className: "muted mono", text: "run " + st.run }));
+    })));
+    var n = $("new-findings"); clear(n);
+    if (!ids.length) emptyNote(n, "No new open findings.");
+    else append(n, el("ul", { className: "plain" }, ids.map(function (id) {
+      var f = byId[id] || {};
+      return el("li", null, el("span", { className: "sev sev-" + slug(f.severity), text: f.severity || "" }),
+        el("a", { href: "#finding-" + slug(id), text: f.issue || id }), el("span", { className: "muted mono", text: id }));
+    })));
+  }
+
+  // ---------- Findings ----------
+  function renderFindings() {
+    var cards = $("cards"); clear(cards);
+    var open = findings.filter(function (f) { return f.state === "open"; }).length;
+    $("findings-count").textContent = findings.length + " findings, " + open + " open. Ranked by severity, then state.";
+    if (!findings.length) { emptyNote(cards, "No findings."); return; }
+    findings.forEach(function (f) { append(cards, findingCard(f)); });
+  }
+  function findingCard(f) {
+    var sevCls = "sev-" + slug(f.severity);
+    var card = el("article", { className: "card " + sevCls + (f.state !== "open" ? " decided" : ""), id: "finding-" + slug(f.id) });
+    var where = f.source === "golden" ? ["golden", f.case, f.path].filter(Boolean).join(" / ")
+      : [f.family, f.layer].filter(Boolean).join(" / ");
+    append(card, el("div", { className: "card-top" },
+      el("span", { className: "sev " + sevCls, text: f.severity || "" }),
+      el("span", { className: "badge " + (f.state === "open" ? "fail" : "muted-status"), text: f.state }),
+      f.isNew ? el("span", { className: "badge new", text: "new" }) : null,
+      where ? el("span", { className: "muted", text: where }) : null,
+      el("span", { className: "id mono", text: f.id })));
+    append(card, el("p", { className: "issue", text: f.issue || f.id }));
+    var facts = el("dl", { className: "facts" });
+    function fact(label, value, mono) {
+      var t = textOf(value);
+      if (!t) return;
+      append(facts, el("dt", { text: label }), el("dd", { className: mono ? "mono" : null, text: t }));
+    }
+    fact("Expected", f.expected); fact("Actual", f.actual); fact("Where", f.where, true);
+    if (f.violates) fact("Violates", f.violates);
+    if (Array.isArray(f.steps) && f.steps.length) fact("Steps", f.steps.join(", "), true);
+    if (Array.isArray(f.families) && f.families.length > 1) fact("Families", f.families.join(", "), true);
+    if (f.state === "known" && f.ticket) fact("Ticket", f.ticket, true);
+    if (f.state === "dismissed" && f.reason) fact("Reason", f.reason);
+    var ev = evidenceList(f);
+    if (ev.length) {
+      append(facts, el("dt", { text: "Evidence" }), el("dd", null, el("span", { className: "evidence" },
+        ev.map(function (u, i) { return link(u, ev.length > 1 ? "Evidence " + (i + 1) : "Evidence"); }))));
+    }
+    append(card, facts);
+
+    var msg = el("span", { className: "msg", role: "status" });
+    var copyBtn = el("button", { type: "button", text: "Copy bug draft" });
+    copyBtn.addEventListener("click", function () { copyText(bugDraftText(f), msg); });
+
+    var uid = slug(f.id);
+    var sel = el("select", { id: "state-" + uid, "aria-label": "State of " + f.id });
+    STATES.forEach(function (s) { append(sel, el("option", { value: s, text: s })); });
+    sel.value = f.state || "open";
+    var ticket = el("input", { type: "text", id: "ticket-" + uid, placeholder: "e.g. PAY-412", value: f.ticket || "" });
+    var reason = el("input", { type: "text", id: "reason-" + uid, placeholder: "Why it is not a bug", value: f.reason || "" });
+    var ticketLabel = el("label", { "for": "ticket-" + uid }, "Ticket", ticket);
+    var reasonLabel = el("label", { "for": "reason-" + uid }, "Reason", reason);
+    function syncFields() { ticketLabel.hidden = sel.value !== "known"; reasonLabel.hidden = sel.value !== "dismissed"; }
+    sel.addEventListener("change", syncFields);
+    syncFields();
+    var save = el("button", { type: "button", className: "primary", text: "Save state" });
+    save.addEventListener("click", function () {
+      save.disabled = true;
+      saveDecision(f.id, sel.value, ticket.value, reason.value).then(function (r) {
+        save.disabled = false;
+        var replaced = findingCard(f);
+        card.parentNode.replaceChild(replaced, card);
+        var m = replaced.querySelector(".msg");
+        if (r.dbError) { m.className = "msg error"; m.textContent = "Could not save to the db (" + r.dbError + "). The decision applies on this page only."; }
+        else { m.className = "msg ok"; m.textContent = r.where === "db" ? "Saved to the db" : "Applied on this page. Copy state JSON to keep it."; }
+        renderSummary(); renderNew();
+      }, function (e) {
+        save.disabled = false;
+        msg.className = "msg error"; msg.textContent = (e && e.message) || "Not saved";
+      });
+    });
+    append(card, el("div", { className: "decision" },
+      el("label", { "for": "state-" + uid }, "State", sel), ticketLabel, reasonLabel, save, copyBtn, msg));
+    return card;
+  }
+
+  // ---------- Golden ----------
+  function renderGolden() {
+    var g = D.golden || {};
+    $("golden-rate").textContent = g.rateText || "no golden results";
+    var box = $("golden-list"); clear(box);
+    if (!g.available) { emptyNote(box, "No golden results were found."); return; }
+    var cases = (Array.isArray(g.cases) ? g.cases : []).filter(function (c) {
+      return c.match === "fail" || (c.match === null && c.known !== null && c.known !== undefined);
+    });
+    var gf = Array.isArray(g.findings) ? g.findings : [];
+    if (!cases.length && !gf.length) { emptyNote(box, "Every golden case agrees with the oracle."); return; }
+    var ul = el("ul", { className: "plain" });
+    cases.forEach(function (c) {
+      var failing = c.match === "fail";
+      append(ul, el("li", null,
+        el("span", { className: "badge " + (failing ? "fail" : "no-evidence"), text: failing ? "failing" : "known" }),
+        el("span", { className: "mono", text: c.id }),
+        !failing ? el("span", { className: "muted", text: c.known === "pass" ? "known finding still reproduces" : "known finding no longer reproduces" }) : null));
+    });
+    gf.forEach(function (f) {
+      append(ul, el("li", null,
+        el("span", { className: "sev sev-" + slug(f.severity), text: f.severity || "" }),
+        el("span", { className: "mono", text: [f.case, f.path].filter(Boolean).join(" ") }),
+        el("span", { className: "muted", text: [f.status, textOf(f.where)].filter(Boolean).join(" · ") })));
+    });
+    append(box, ul);
+  }
+
+  // ---------- Warnings ----------
+  function renderWarnings() {
+    var w = Array.isArray(D.warnings) ? D.warnings : [];
+    var box = $("warnings-list"); clear(box);
+    if (!w.length) { emptyNote(box, "No warnings."); return; }
+    append(box, el("ul", { className: "plain warnings" }, w.map(function (t) { return el("li", { text: t }); })));
+  }
+
+  function renderAll() { renderSummary(); renderMatrix(); renderNew(); renderFindings(); renderGolden(); renderWarnings(); }
+
+  $("copy-state").addEventListener("click", function () { copyText(stateJson(), null); });
+  renderAll();
+  showFallback();
+  if (window.claude && typeof window.claude.use === "function") $("store-mode").textContent = "Connecting to the db...";
+  loadState().then(function (stored) {
+    if (stored === null) { showFallback(); return; }
+    Object.keys(stored).forEach(function (id) {
+      var rec = stored[id];
+      if (!rec || STATES.indexOf(rec.state) < 0) return;
+      decisions[id] = rec;
+      var f = byId[id];
+      if (f) { f.state = rec.state; f.ticket = rec.ticket || ""; f.reason = rec.reason || ""; }
+    });
+    $("copy-state").hidden = true;
+    $("store-mode").textContent = "Decisions are saved to the db as you make them.";
+    renderAll();
+  });
+})();
+</script>
