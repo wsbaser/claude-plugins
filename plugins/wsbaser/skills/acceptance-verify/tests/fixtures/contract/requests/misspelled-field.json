@@ -1,0 +1,43 @@
+{
+  "id": "2.1",
+  "started": "2026-11-01T15:20:00Z",
+  "ms": 4200,
+  "checks": [
+    {
+      "what": "Gross on screen",
+      "expected": "600000",
+      "actual": "600000",
+      "ok": true,
+      "how": "DOM text"
+    }
+  ],
+  "actions": [
+    {
+      "do": "click",
+      "target": "button \"Preview\""
+    }
+  ],
+  "calls": [
+    {
+      "method": "POST",
+      "url": "https://localhost:7001/api/demo/payslips/42/preview?period=2026-11",
+      "status": 200,
+      "req": "{\n  \"grosPay\": 600000,\n  \"kind\": 1,\n  \"currency\": \"ISK\",\n  \"lines\": [\n    {\n      \"code\": 100,\n      \"amount\": 600000\n    }\n  ],\n  \"note\": null,\n  \"hours\": 173.33,\n  \"apiToken\": \"[redacted]\"\n}",
+      "res": "{}"
+    },
+    {
+      "method": "GET",
+      "url": "/api/demo/payslips?period=2026-11&kind=1&page=1",
+      "status": 200,
+      "req": "",
+      "res": "[]"
+    },
+    {
+      "method": "GET",
+      "url": "/api/lookups/companies",
+      "status": 200,
+      "req": "",
+      "res": "[]"
+    }
+  ]
+}
