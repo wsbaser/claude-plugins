@@ -1,0 +1,12 @@
+{
+  "endpoints": {"repo": "be", "dirs": ["TODO: repo-relative dir of the endpoint classes"],
+                "glob": "**/*.cs", "pattern": "class\\s+(\\w+)"},
+  "validators": {"repo": "be", "dirs": ["TODO: repo-relative dir of the validators"],
+                 "glob": "**/*Validator*.cs", "pattern": "WithErrorCode\\(\"([^\"]+)\"\\)"},
+  "warnings": {"repo": "be", "dirs": ["TODO: repo-relative dir of the warning constants"],
+               "glob": "**/*TODOWarnings.cs", "pattern": "const\\s+string\\s+(\\w+)"},
+  "pages": {"repo": "fe", "dirs": ["TODO: repo-relative dir of the module's pages"],
+            "glob": "**/*.razor", "require": "@page", "exclude_stem": "Dialog"},
+  "dialogs": {"repo": "fe", "dirs": ["TODO: repo-relative dir of the module's dialogs"],
+              "glob": "**/*.razor", "stem_contains": "Dialog"}
+}

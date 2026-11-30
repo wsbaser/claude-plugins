@@ -1,0 +1,24 @@
+# Oracle for the __MODULE__ module. Scaffolded by wsbaser:module-pack: fill every placeholder,
+# then run `scaffold.py status` until the pack is ready.
+# Schema: calc-oracle/references/oracle-yaml.md. Drivers: calc-oracle/references/drivers.md.
+# Each source listed in tests/acceptance/__MODULE__/oracle/sources/sources.md (FE repo) becomes
+# one entry under `sources`. Expected numbers are typed from a document, never from memory.
+module: __MODULE__
+pureCore:
+  type: __CORE_TYPE__
+  method: __CORE_METHOD__
+inputType: __INPUT_TYPE__
+# The source that wins when two sources disagree (an official one if there is one).
+tieBreaker: worked
+sources:
+  - id: worked
+    kind: worked-example
+    title: "TODO: name the document the rows are typed from"
+    inputTemplate: templates/input.json
+    rows:
+      - key: "TODO-1"
+        sourceRef: "TODO: document, page and example number"
+        retrievedAt: "TODO"
+        vars: {rateYear: "TODO"}
+        expected:
+          TODO.ResultPath: 0
