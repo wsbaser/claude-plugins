@@ -2,6 +2,7 @@
 """Write results/steps/<id>.json from what the page helper returned, plus a few fields you add.
 
 Usage: python step.py <workdir> <run-id> <step-id> [--layer api|sql|ui] [--key N[,N…]] [--ok N[,N…]] [--draft <file>]
+                      [--schema <file|dir>] [--fe <dir>]
 
 Modes by layer (the step's `layer` in run-data.json; --layer must agree with it; no layer means ui):
   ui   shots, the clip, recorded actions: as below
@@ -25,6 +26,10 @@ Fills in by itself, unless the draft says otherwise:
   http     the step's API calls (raw + draft `calls`, redacted, excerpted), --key / --ok as in http_evidence.py;
            a draft's own `http` list wins, keeping only method, url, status, ms, req, res, full, key and ok
   layer    api, sql or ui
+  contract ui steps only: every call checked against the request-contract schema (--schema, else
+           <workdir>/schema/*.json) with scripts/contract.py; sets contractChecked and `contract`, and each
+           violation adds a failed check and fails the step (cause product unless the draft says known,
+           failure.where = the FE Infrastructure service found under --fe). No schema: unchecked, a needs line
 Prints the step's status and anything the reader would miss (a failed step without a cause or summary).
 """
 import json
@@ -33,6 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import contract  # noqa: E402
 from http_evidence import entries, scrub, scrub_url  # noqa: E402
 
 HTTP_KEYS = ("method", "url", "status", "ms", "req", "res", "full", "key", "ok")
@@ -66,6 +72,62 @@ def opt(args, flag):
 
 
 LAYERS = ("api", "sql", "ui")
+
+
+def schema_path(wd, flag):
+    """--schema, else <workdir>/schema/ when it holds *.json, else None."""
+    if flag:
+        return Path(flag)
+    d = wd / "schema"
+    return d if d.is_dir() and any(d.glob("*.json")) else None
+
+
+def route_of(schemas, name):
+    """The schema route dict named "<METHOD> <template>" by a violation."""
+    method, _, path = name.partition(" ")
+    return next((rt for s in schemas for rt in s.get("routes", [])
+                 if rt.get("method", "*") == method and rt.get("path") == path), None)
+
+
+def contract_check(r, draft, calls, wd, schema_flag, fe):
+    """Check the step's calls against the contract; returns the lines to print."""
+    path = schema_path(wd, schema_flag)
+    if path is None:
+        return ["  needs: schema: no contract schema found; emit it with scripts/contract_schema "
+                "(references/contract-check.md) and pass --schema"]
+    try:
+        schemas = contract.load_schema(path)
+    except ValueError as e:
+        sys.exit(f"error: {e}")
+    if not schemas:
+        sys.exit(f"error: {path}: no *.json contract schema")
+    res = contract.check_calls(schemas, calls)
+    r["contractChecked"] = True
+    r["contract"] = res
+    viol = res["violations"]
+    lines = [f"  contract: {res['checked']} checked, {len(viol)} violations, {len(res['unmatched'])} unmatched "
+             f"({res['schema']})"] + [f"  contract: {v['message']}" for v in viol]
+    if not viol:
+        return lines
+    for v in viol:
+        r["checks"].append({"what": f"Request contract: {v['route']} {v['at']}", "expected": v["expected"],
+                            "actual": v["actual"], "ok": False, "how": f"scripts/contract.py against {res['schema']}"})
+    first = viol[0]
+    r["status"] = "fail"
+    if draft.get("cause") != "known":
+        r["cause"] = "product"
+    route = route_of(schemas, first["route"])
+    where = contract.find_service(fe, route) if fe and route else None
+    if not where:
+        where = (f"7c.FrontEnd.Infrastructure: no service found for {first['route']}" if fe
+                 else "7c.FrontEnd.Infrastructure (pass --fe to locate the service)")
+    own = draft.get("failure") if isinstance(draft.get("failure"), dict) else {}
+    failure = {"expected": first["expected"], "actual": first["actual"],
+               "diagnosis": "Request contract: " + "; ".join(v["message"] for v in viol), **own}
+    if not own.get("where"):
+        failure["where"] = where
+    r["failure"] = failure
+    return lines
 
 
 def step_layer(step, flag):
@@ -151,6 +213,18 @@ def main():
             r[k] = draft[k]
     if draft.get("http"):  # the draft's own entries win, but never skip the redaction
         r["http"] = [draft_http(e) for e in draft["http"]]
+    contract_lines = []
+    if layer == "ui":
+        # The calls as the step file shows them: redacted, so no message can quote a credential.
+        if draft.get("http"):
+            checked = [{"method": e.get("method"), "url": e.get("url"), "req": e.get("req", "")}
+                       for e in r["http"] if isinstance(e, dict)]
+        else:
+            checked = [{"method": c.get("method"), "url": scrub_url(c.get("url")), "req": scrub(c.get("req", ""))}
+                       for c in calls]
+        if checked:
+            r["checks"] = list(checks)
+            contract_lines = contract_check(r, draft, checked, wd, opt(a, "--schema"), opt(a, "--fe"))
     if layer == "sql":
         tables = r.get("tables") or []
         sql = [t for t in tables if str(t.get("source", "")).startswith("SQL:")]
@@ -160,8 +234,10 @@ def main():
     out = wd / "results" / "steps" / f"{sid}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-    print(f"{sid} [{layer}]: {r['status']} ({len(checks)} checks, {len(shots)} shots, {len(r.get('http') or [])} calls"
+    print(f"{sid} [{layer}]: {r['status']} ({len(r['checks'])} checks, {len(shots)} shots, {len(r.get('http') or [])} calls"
           + (", clip" if "video" in r else "") + (f", acs {r['acs']}" if "acs" in r else "") + ")")
+    for line in contract_lines:
+        print(line)
     if r["status"] in ("fail", "blocked", "manual") and not (r.get("summary") or r.get("failure")):
         print(f"  needs: summary in results/drafts/{sid}.json")
     if layer == "sql" and not any(str(t.get("source", "")).startswith("SQL:") for t in r.get("tables") or []):
