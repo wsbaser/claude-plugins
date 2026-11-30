@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "findings": {
+    "c-step-5.1": {"state": "dismissed", "ticket": "", "reason": "Design accepts the offset", "updated": "2026-11-22T08:00:00Z"},
+    "gone-1": {"state": "known", "ticket": "PAY-412", "reason": "", "updated": "2026-11-10T08:00:00Z"}
+  },
+  "snapshot": {
+    "generated": "2026-11-15T08:00:00Z",
+    "findings": ["a-step-3.2"],
+    "families": {"tax-card-monthly-preview/api": "r-1"}
+  }
+}

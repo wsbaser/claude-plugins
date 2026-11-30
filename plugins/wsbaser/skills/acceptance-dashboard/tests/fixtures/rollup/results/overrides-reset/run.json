@@ -1,0 +1,11 @@
+{
+  "id": "r-1",
+  "finished": "2026-11-21T09:12:00Z",
+  "env": {"target": "local", "user": "configured test account"},
+  "artifact": "https://claude.ai/artifact/ccc",
+  "scope": {"layer": "api", "step": null, "family": "overrides-reset", "resume": false},
+  "partial": false,
+  "audit": {"valid": 6, "weak": 0, "invalid": 0, "notAPass": 0, "invalidSteps": []},
+  "newlyFailing": [],
+  "newlyPassing": []
+}

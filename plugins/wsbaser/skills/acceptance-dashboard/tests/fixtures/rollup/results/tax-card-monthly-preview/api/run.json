@@ -1,0 +1,11 @@
+{
+  "id": "r-2",
+  "finished": "2026-11-20T10:31:40Z",
+  "env": {"target": "deployed", "user": "configured test account"},
+  "artifact": "https://claude.ai/artifact/aaa",
+  "scope": {"layer": "api", "step": null, "family": "tax-card-monthly-preview", "resume": false},
+  "partial": false,
+  "audit": {"valid": 11, "weak": 0, "invalid": 0, "notAPass": 1, "invalidSteps": []},
+  "newlyFailing": ["3.2"],
+  "newlyPassing": []
+}

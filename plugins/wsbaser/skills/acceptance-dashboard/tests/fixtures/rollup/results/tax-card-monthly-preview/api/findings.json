@@ -1,0 +1,41 @@
+[
+  {
+    "id": "a-step-3.2",
+    "issue": "Preview keeps the old tax card after the card is replaced",
+    "severity": "wrong state",
+    "steps": ["3.2"],
+    "violates": "AC3",
+    "expected": {"text": "Preview uses the new tax card", "source": "spec AC3"},
+    "actual": "Preview still uses the old card",
+    "evidence": "https://claude.ai/artifact/aaa#step-3.2",
+    "where": "TaxCardPreviewService.cs:88",
+    "families": ["tax-card-monthly-preview"],
+    "bugDraft": {"summary": "Bug: preview keeps the old tax card", "repro": "Replace the card, open the preview", "expected": "New card", "actual": "Old card", "whereToStart": "TaxCardPreviewService.cs:88"}
+  },
+  {
+    "id": "b-step-1.4",
+    "issue": "Personal allowance applied twice",
+    "severity": "wrong money",
+    "steps": ["1.4"],
+    "violates": "AC1",
+    "expected": {"text": "Withheld 61990", "source": "skatturinn table 2026"},
+    "actual": "Withheld 62490",
+    "evidence": "https://claude.ai/artifact/aaa#step-1.4",
+    "where": "TaxCalculator.cs:120",
+    "families": ["tax-card-monthly-preview", "overrides-reset"],
+    "bugDraft": {"summary": "Bug: personal allowance applied twice", "repro": "Preview January", "expected": "61990", "actual": "62490", "whereToStart": "TaxCalculator.cs:120"}
+  },
+  {
+    "id": "c-step-5.1",
+    "issue": "Column header misaligned",
+    "severity": "cosmetic",
+    "steps": ["5.1"],
+    "violates": "",
+    "expected": {"text": "Header aligned", "source": "design"},
+    "actual": "Header shifted 4px",
+    "evidence": "https://claude.ai/artifact/aaa#step-5.1",
+    "where": "PreviewGrid.razor:12",
+    "families": ["tax-card-monthly-preview"],
+    "bugDraft": {"summary": "Bug: column header misaligned", "repro": "Open the preview", "expected": "Aligned", "actual": "Shifted", "whereToStart": "PreviewGrid.razor:12"}
+  }
+]
