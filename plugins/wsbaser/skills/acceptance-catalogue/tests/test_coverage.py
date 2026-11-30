@@ -1,0 +1,113 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from helpers import FIXTURES, run_script
+import catalogue
+import coverage
+
+
+class CoverageTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tree = self.tmp / "tree"
+        shutil.copytree(FIXTURES / "tree", self.tree)
+        self.be, self.fe = self.tree / "be", self.tree / "fe"
+        self.cat = self.tmp / "catalogue.md"
+        shutil.copy(FIXTURES / "catalogue.md", self.cat)
+
+    def run_cli(self, *extra, be=None, module="payroll"):
+        return run_script("coverage.py", module, be or self.be, self.fe, self.cat, *extra)
+
+    def edit_cat(self, old, new):
+        text = self.cat.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        self.cat.write_text(text.replace(old, new), encoding="utf-8")
+
+    def test_scan_finds_all_categories(self):
+        got = coverage.scan(coverage.LAYOUTS["payroll"], self.be, self.fe)
+        self.assertEqual(got, {
+            "endpoints": ["GetPreviewEndpoint", "ResetOverrideEndpoint", "SaveOverrideEndpoint"],
+            "validators": ["PAYROLL_SHARE_RANGE", "PAYROLL_TAX_CARD_INVALID"],
+            "warnings": ["CreditUnused", "PartMonth"],
+            "pages": ["EmployeePage", "PreviewPage"],
+            "dialogs": ["OverrideDialog"],
+        })
+
+    def test_cli_reports_exactly_the_missing_endpoint(self):
+        rc, out, err = self.run_cli()
+        self.assertEqual(rc, 1, err)
+        self.assertIn("MISSING endpoints: ResetOverrideEndpoint", out)
+        self.assertIn("coverage: 1 missing", out)
+        self.assertEqual(out.count("MISSING"), 1)
+
+    def test_cli_complete_after_naming_it(self):
+        text = catalogue.upsert(self.cat.read_text(encoding="utf-8"),
+                                [{"family": "override", "layer": "api, ui", "priority": "P2",
+                                  "covers": ["ResetOverrideEndpoint"]}])
+        self.cat.write_text(text, encoding="utf-8")
+        rc, out, err = self.run_cli()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertTrue(out.startswith("coverage: complete"), out)
+
+    def test_each_category_miss_is_reported(self):
+        cases = [("validators", "PAYROLL_SHARE_RANGE"), ("warnings", "PartMonth"),
+                 ("pages", "EmployeePage"), ("dialogs", "OverrideDialog")]
+        original = self.cat.read_text(encoding="utf-8")
+        for category, name in cases:
+            with self.subTest(category):
+                self.cat.write_text(original.replace(name, "Other"), encoding="utf-8")
+                rc, out, _ = self.run_cli()
+                self.assertEqual(rc, 1)
+                self.assertIn(f"MISSING {category}: {name}", out)
+                self.assertEqual(out.count("MISSING"), 2)  # plus the endpoint
+
+    def test_whole_word_only(self):
+        self.edit_cat("SaveOverrideEndpoint", "ResetOverrideEndpointV2")
+        rc, out, _ = self.run_cli()
+        self.assertEqual(rc, 1)
+        self.assertIn("MISSING endpoints: ResetOverrideEndpoint\n", out)
+        self.assertIn("MISSING endpoints: SaveOverrideEndpoint\n", out)
+
+    def test_missing_dir_is_error(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        rc, out, err = self.run_cli(be=empty)
+        self.assertEqual(rc, 2)
+        self.assertTrue(err.startswith("error:"), err)
+        self.assertIn("Payroll Module", err)
+        self.assertNotIn("complete", out)
+
+    def test_zero_items_is_error(self):
+        layout = json.loads(json.dumps(coverage.LAYOUTS["payroll"]))
+        layout["endpoints"]["glob"] = "**/*.nothing"
+        lf = self.tmp / "layout.json"
+        lf.write_text(json.dumps(layout), encoding="utf-8")
+        rc, out, err = self.run_cli("--layout", lf)
+        self.assertEqual(rc, 2)
+        self.assertIn("endpoints", err)
+        self.assertNotIn("complete", out)
+
+    def test_unknown_coverage_family_is_error(self):
+        with self.cat.open("a", encoding="utf-8") as f:
+            f.write("- `no-such-family`: X\n")
+        rc, _, err = self.run_cli()
+        self.assertEqual(rc, 2)
+        self.assertIn("no-such-family", err)
+
+    def test_unknown_module_without_layout(self):
+        rc, _, err = self.run_cli(module="inventory")
+        self.assertEqual(rc, 2)
+        self.assertIn("no built-in layout", err)
+        lf = self.tmp / "layout.json"
+        lf.write_text(json.dumps(coverage.LAYOUTS["payroll"]), encoding="utf-8")
+        rc, out, _ = self.run_cli("--layout", lf, module="inventory")
+        self.assertEqual(rc, 1)
+        self.assertIn("MISSING endpoints: ResetOverrideEndpoint", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
