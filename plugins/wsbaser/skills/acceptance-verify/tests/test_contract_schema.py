@@ -98,6 +98,19 @@ class ContractSchemaEmitter(unittest.TestCase):
         self.assertGreater(keys.index(("DELETE", "api/demo/payslips/{id:int}")),
                            keys.index(("GET", "api/demo/payslips")))
 
+    def test_overlay_method_is_uppercased(self):
+        path = "api/demo/payslips/{employeeId:int}/preview"
+        overlay = self.write_overlay("lower-overlay.json", [
+            {"method": "post", "path": path, "params": {"employeeId": {"type": "integer"}},
+             "query": {}, "body": None}])
+        out = self.out_dir("lower")
+        rc, _, stderr = self.emit("--out", out, "--routes", overlay)
+        self.assertEqual(rc, 0, stderr)
+        routes = json.loads((out / "demo.json").read_text(encoding="utf-8"))["routes"]
+        preview = [r for r in routes if r["path"] == path]
+        self.assertEqual([r["method"] for r in preview], ["POST"])  # replaced the reflected route, not added
+        self.assertIsNone(preview[0]["body"])
+
     def test_overlay_unknown_body_type_fails(self):
         overlay = self.write_overlay("bad-overlay.json", [
             {"method": "PUT", "path": "api/demo/x", "params": {}, "query": {},

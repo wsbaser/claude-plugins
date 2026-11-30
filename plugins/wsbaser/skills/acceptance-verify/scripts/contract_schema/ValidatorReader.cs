@@ -6,7 +6,9 @@ namespace ContractSchema;
 /// <summary>
 /// Reads FluentValidation-shaped validators by duck typing: a public non-abstract type whose base chain
 /// holds a generic type named AbstractValidator`1 is created and enumerated; each rule has a string
-/// PropertyName and an enumerable Components, each with Validator.Name.
+/// PropertyName and an enumerable Components, each with Validator.Name. A component whose HasCondition or
+/// HasAsyncCondition is true (.When/.Unless, FluentValidation 11) does not make its property required.
+/// Open generic validators (PagedValidator&lt;T&gt;) cannot be created and are not read.
 /// </summary>
 internal static class ValidatorReader
 {
@@ -17,7 +19,7 @@ internal static class ValidatorReader
     {
         var required = new Dictionary<Type, HashSet<string>>();
         validatorCount = 0;
-        foreach (var validator in assembly.GetExportedTypes().Where(t => t.IsClass && !t.IsAbstract).OrderBy(t => t.FullName, StringComparer.Ordinal))
+        foreach (var validator in assembly.GetExportedTypes().Where(t => t.IsClass && !t.IsAbstract && !t.ContainsGenericParameters).OrderBy(t => t.FullName, StringComparer.Ordinal))
         {
             if (TargetOf(validator) is not { } target)
             {
@@ -63,7 +65,12 @@ internal static class ValidatorReader
 
     private static bool Requires(object? components) =>
         components is IEnumerable list
-        && list.Cast<object>().Any(c => Get(Get(c, "Validator"), "Name") is string name && RequiringValidators.Contains(name));
+        && list.Cast<object>().Any(c => !Conditional(c)
+                                        && Get(Get(c, "Validator"), "Name") is string name && RequiringValidators.Contains(name));
+
+    /// <summary>A .When/.Unless applies to the component; a missing property counts as false.</summary>
+    private static bool Conditional(object component) =>
+        Get(component, "HasCondition") is true || Get(component, "HasAsyncCondition") is true;
 
     private static object? Get(object? target, string property) =>
         target?.GetType().GetProperty(property, BindingFlags.Public | BindingFlags.Instance)?.GetValue(target);

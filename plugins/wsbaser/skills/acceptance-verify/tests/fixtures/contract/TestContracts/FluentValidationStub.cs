@@ -27,6 +27,16 @@ public sealed class RuleBuilder(Rule rule)
 
     public RuleBuilder NotEmpty() => Add("NotEmptyValidator");
 
+    // Like FluentValidation's default (ApplyConditionTo.AllValidators): the condition covers every component so far.
+    public RuleBuilder When(Func<object, bool> predicate)
+    {
+        foreach (var component in rule.Components)
+        {
+            component.HasCondition = true;
+        }
+        return this;
+    }
+
     private RuleBuilder Add(string validatorName)
     {
         rule.Add(new Component(new Validator(validatorName)));
@@ -48,6 +58,8 @@ public sealed class Rule(string propertyName)
 public sealed class Component(Validator validator)
 {
     public Validator Validator { get; } = validator;
+
+    public bool HasCondition { get; internal set; }
 }
 
 public sealed class Validator(string name)

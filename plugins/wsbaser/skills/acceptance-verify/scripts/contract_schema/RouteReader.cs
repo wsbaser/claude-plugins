@@ -129,7 +129,9 @@ internal static partial class RouteReader
             default:
                 throw new EmitterException($"{Where()} body must be a type key or null");
         }
-        return (JsonObject)route.DeepClone();
+        var clone = (JsonObject)route.DeepClone();
+        clone["method"] = method.GetValue<string>().ToUpperInvariant(); // "post" matches like the reflected "POST"
+        return clone;
     }
 
     private static (string Method, string Template)? Read(CustomAttributeData attribute)

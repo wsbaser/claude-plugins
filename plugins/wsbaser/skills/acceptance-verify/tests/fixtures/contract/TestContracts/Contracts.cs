@@ -80,5 +80,7 @@ public sealed class PreviewPayslipValidator : FluentValidation.AbstractValidator
     public PreviewPayslipValidator()
     {
         RuleFor(x => x.Kind).NotNull();
+        // Conditional: must not make Note required (demo.json keeps note optional).
+        RuleFor(x => x.Note).NotEmpty().When(x => ((PreviewPayslipRequest)x).Kind == PayKind.Bonus);
     }
 }
