@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 
 from helpers import run_script
-import audit
 from audit import grade_step, summarize, audit_workdir
 from audit_fixtures import clean_api_step, clean_ui_step, run
 
@@ -163,6 +162,15 @@ class AuditWorkdir(unittest.TestCase):
         self.assertEqual([r["code"] for r in out["2.1"]["reasons"]], ["credential"])
         self.assertIn("2.1-http-1.json", out["2.1"]["reasons"][0]["text"])
         self.assertNotIn("hunter2", json.dumps(out))
+
+    def test_scans_json_encoded_evidence_with_escaped_quotes(self):
+        self.put(clean_ui_step())
+        ev = self.wd / "evidence" / "r1"
+        ev.mkdir(parents=True)
+        (ev / "2.1-http-1.json").write_text(json.dumps('{"password": "hunter2"}'), encoding="utf-8")
+        self.assertIn("\\\"", (ev / "2.1-http-1.json").read_text(encoding="utf-8"))
+        out = audit_workdir(self.wd, run(), True)
+        self.assertEqual([r["code"] for r in out["2.1"]["reasons"]], ["credential"])
 
     def test_cli_prints_grades_and_exits_zero(self):
         self.put(clean_ui_step(checks=[]))

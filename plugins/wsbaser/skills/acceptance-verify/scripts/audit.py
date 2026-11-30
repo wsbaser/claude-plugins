@@ -56,6 +56,17 @@ def has_credential(text):
     return any(name.lower() in URL_SECRETS and value != "[redacted]" for name, value in QUERY.findall(text))
 
 
+def evidence_has_credential(text):
+    """Raw text, plus every string inside it when it parses as JSON (escaped quotes decode there)."""
+    if has_credential(text):
+        return True
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return False
+    return any(has_credential(s) for s in strings(parsed))
+
+
 def has_pair(check):
     return isinstance(check, dict) and bool(check.get("expected")) and "actual" in check
 
@@ -67,7 +78,7 @@ def reason(code, text, grade):
 def pair_reasons(step):
     if step.get("status") != "pass" or step.get("method") != "asserted":
         return []
-    checks = [c for c in step.get("checks") or []]
+    checks = list(step.get("checks") or [])
     paired = sum(has_pair(c) for c in checks)
     if paired == 0:
         return [reason("no-pair", "Asserted pass with no check that records both an expected and an actual value.", "invalid")]
@@ -121,7 +132,7 @@ def credential_reasons(step, evidence_texts, evidence_names):
     if any(has_credential(s) for s in strings(step)):
         out.append(reason("credential", "A credential-looking value is in the step file.", "invalid"))
     for text, name in zip(evidence_texts, evidence_names or [None] * len(evidence_texts)):
-        if has_credential(text):
+        if evidence_has_credential(text):
             where = f"evidence file {name}" if name else "the step's evidence"
             out.append(reason("credential", f"A credential-looking value is in {where}.", "invalid"))
     return out
