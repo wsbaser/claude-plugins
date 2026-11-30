@@ -108,7 +108,7 @@ Keep request and response bodies, but before writing them:
 | `partial-pair` | weak | asserted pass where some checks lack the pair |
 | `shot-outside-window` | invalid | a `ui` shot's `at` is outside the step's `started` to `started + ms` window (2 s slack) |
 | `no-timestamp` | weak | a `ui` pass/fail step's proof shot has no `at` |
-| `not-contract-checked` | weak (invalid once enforced) | a `ui` step has `http` entries and `contractChecked` is not `true`; enforced when `scripts/contract_schema` exists or `AV_CONTRACT_ENFORCED=1` |
+| `not-contract-checked` | invalid | a `ui` step has `http` entries and `contractChecked` is not `true`; `scripts/contract_schema` ships with the skill, so this is always enforced (`AV_CONTRACT_ENFORCED=1` also forces it) |
 | `foreign-record` | invalid | a created record's label lacks the run's suffix (or the `AT` token) |
 | `clip-dropped` | weak | `clipcheck.py --apply` removed a damaged clip |
 | `credential` | invalid | a credential-looking string in the step or its `-http-` files; `finish.py` refuses to build |

@@ -57,6 +57,18 @@ class SkillDocs(unittest.TestCase):
                      "foreign-record", "clip-dropped", "credential"):
             self.assertIn(code, section)
 
+    def test_contract_check_docs(self):
+        text = read("references/contract-check.md")
+        for s in ("dotnet run --project", "--assembly", "--out <workdir>/schema", "--routes", "--probe",
+                  "unknown-field", "missing-field", "wrong-type", "enum-as-string", "enum-value", "missing-query",
+                  "unknown-query", "path-param-type", "bad-body", "failure.where", "contractChecked",
+                  "`cause` `product`", "needs: schema"):
+            self.assertIn(s, text)
+        skill = read("SKILL.md")
+        for s in ("references/contract-check.md", "--schema", "--fe"):
+            self.assertIn(s, skill)
+        self.assertIn('"contract"', read("references/results.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

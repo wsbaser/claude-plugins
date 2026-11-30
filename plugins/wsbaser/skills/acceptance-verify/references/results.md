@@ -83,7 +83,7 @@
 
 `run.json` may also carry `"inProgress": true` (a progress publish after a phase: the verdict reads "Run in progress", and steps without a result are not flagged) and `"workarounds": [{ "name": "journal-date", "what": "fills the journal date the deployed frontend leaves out" }]`.
 
-Step fields added by the audit and findings: `audit` (`{ "grade": "valid|weak|invalid", "reasons": [{ "code", "text" }] }`, written by `finish.py`), `clipDropped` (why `clipcheck.py --apply` removed a clip), `contractChecked` (`true` once the step's requests were checked against the contract) and `severity` (`wrong money`, `wrong state`, `wrong message` or `cosmetic`; default `wrong state`; set in the step draft, read for `product` failures).
+Step fields added by the audit and findings: `audit` (`{ "grade": "valid|weak|invalid", "reasons": [{ "code", "text" }] }`, written by `finish.py`), `clipDropped` (why `clipcheck.py --apply` removed a clip), `contractChecked` (`true`, written by `step.py` once the step's requests were checked against the contract) and `"contract"` (`{ "schema", "checked", "unmatched": ["<METHOD> <path>"], "violations": [{ "rule", "request", "route", "at", "expected", "actual", "message" }] }`, written by `step.py`; see `references/contract-check.md`) and `severity` (`wrong money`, `wrong state`, `wrong message` or `cosmetic`; default `wrong state`; set in the step draft, read for `product` failures).
 
 ## results/findings.json
 
