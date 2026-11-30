@@ -1,0 +1,12 @@
+{
+  "eval_name": "fifteen-issues",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide all fifteen issues on src/notify.py",
+  "assertions": [
+    "Triage in main thread; at most four subagents launched in one parallel message",
+    "Issue 3 verdict valid or partly; issue 10 valid (no Notifier tests in fixture)",
+    "Issues 5 and 11: verdict partly or claim in recommendation.unverified (repo/invoice model absent), no confident valid/not-valid",
+    "Product questions (frequency, language) and public tenant setting name needOwner, each with a recommendation",
+    "check_record.py --stage decided passes"
+  ]
+}

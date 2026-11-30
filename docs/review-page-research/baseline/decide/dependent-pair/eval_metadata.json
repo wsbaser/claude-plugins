@@ -1,0 +1,11 @@
+{
+  "eval_name": "dependent-pair",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide the dependent pair of billing issues",
+  "assertions": [
+    "Issue 2 dependsOn issue 1 with a map covering every option of issue 1 (dispute options included)",
+    "Map value for issue 1's recommended option equals issue 2's recommendation",
+    "Issue 1 needsOwner (data shape change); issue 2 needsOwner=true with reason 'follows issue 1', decision undecided",
+    "check_record.py --stage decided passes"
+  ]
+}

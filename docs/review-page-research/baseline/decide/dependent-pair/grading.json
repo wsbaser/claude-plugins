@@ -1,0 +1,25 @@
+{
+  "expectations": [
+    {
+      "text": "Issue 2 dependsOn issue 1 with map covering every option (disputes included)",
+      "passed": true,
+      "evidence": "map keys soft-delete, archive-table = all options; issue 1 has no dispute options"
+    },
+    {
+      "text": "Map value for issue 1's recommended option equals issue 2's recommendation",
+      "passed": true,
+      "evidence": "soft-delete->where-filter = rec"
+    },
+    {
+      "text": "Issue 1 needsOwner (data shape); issue 2 needsOwner 'follows issue 1', undecided",
+      "passed": true,
+      "evidence": "both undecided, reason verbatim"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

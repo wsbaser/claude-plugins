@@ -1,0 +1,13 @@
+{
+  "eval_name": "embedded-mixed-depth",
+  "skill": "wsbaser:explain",
+  "prompt": "Write explanations for three decided issues of mixed depth",
+  "assertions": [
+    "Three explanations of clearly different length and form",
+    "Issue 1: one sentence",
+    "Issue 2: background, picture of both orderings including the failing one, code with file:line",
+    "Issue 3: current screen first; option blocks show what each option produces",
+    "No fold holds fewer than 600 characters",
+    "check_record.py --stage ready passes"
+  ]
+}

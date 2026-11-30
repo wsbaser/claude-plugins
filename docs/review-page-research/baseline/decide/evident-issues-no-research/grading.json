@@ -1,0 +1,40 @@
+{
+  "expectations": [
+    {
+      "text": "All three issues decided by agent, none needsOwner",
+      "passed": true,
+      "evidence": "by=agent, needsOwner=false on issues 1-3"
+    },
+    {
+      "text": "Issue 1 recommends rounding with to_cents (not round())",
+      "passed": true,
+      "evidence": "rec option use-to-cents"
+    },
+    {
+      "text": "Issue 2 recommends compute_* rename; issue 3 recommends removing the import",
+      "passed": true,
+      "evidence": "rename-compute-discount; remove-import"
+    },
+    {
+      "text": "Each issue: buttons mode, one real option, dispute options present",
+      "passed": true,
+      "evidence": "disputes reject+discuss on all three"
+    },
+    {
+      "text": "Sources are src/billing.py:line references",
+      "passed": true,
+      "evidence": "e.g. src/billing.py:9-11, :2"
+    },
+    {
+      "text": "No web search and no subagent used",
+      "passed": true,
+      "evidence": "run-report.md: none/none"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

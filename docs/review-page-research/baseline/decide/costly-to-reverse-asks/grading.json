@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "Issue 1 needsOwner=true; reason names cost of reversal (public path)",
+      "passed": true,
+      "evidence": "ask-rule trigger 2: public Billing API v2 path"
+    },
+    {
+      "text": "Recommendation not null; matches existing action style",
+      "passed": true,
+      "evidence": "post-archive POST /v2/invoices/{id}/archive like /send,/void"
+    },
+    {
+      "text": "YAML cited as a source",
+      "passed": true,
+      "evidence": "api/openapi-excerpt.yaml:13-16 in sources"
+    },
+    {
+      "text": "decision.by=null, status=undecided",
+      "passed": true,
+      "evidence": "record"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

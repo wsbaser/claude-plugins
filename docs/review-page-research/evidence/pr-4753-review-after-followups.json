@@ -1,0 +1,1197 @@
+{
+  "schema": 1,
+  "review": {
+    "id": "pr-4753-einvoicing-activation",
+    "title": "PR #4753 \"#S7C1-5476 - E-invoicing activation (Unimaze)\"",
+    "round": 2,
+    "artifactUrl": "https://claude.ai/artifact/15aREWCRswKurPVETPUE6x"
+  },
+  "issues": [
+    {
+      "id": "38980",
+      "title": "Adopting an existing party by kennitala alone lets two companies share and delete one provider registration",
+      "round": 1,
+      "origin": {
+        "quote": "**CRITICAL**  security\n\n[Blocker] `AlreadyExists` is adopted using only the kennitala, but activation state is stored per company schema. Two companies that share a kennitala can therefore both appear Active, and either company's deactivate call can delete the single provider party used by the other tenant. Do not adopt or delete a party until provider ownership/manager identity is verified (or move this registration state to the kennitala owner and authorize company access to it).",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:145",
+        "verdict": "partly",
+        "verdictReason": "Creation blocks two active companies with one normalized kennitala (CompanyRepository.cs:209-220), so sharing needs a formatting difference via PUT /companies or an inactive company. The delete side is worse than claimed: DeactivateAsync (Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:95) deletes by kennitala even for a company that never activated."
+      },
+      "kind": "security / multi-tenancy bug",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Small (~20 lines + 2 tests)"
+        },
+        {
+          "label": "Fix in",
+          "value": "This PR"
+        },
+        {
+          "label": "Reversibility",
+          "value": "One-commit revert"
+        }
+      ],
+      "stakes": {
+        "level": "High",
+        "reason": "one tenant's deactivate can delete another tenant's live Unimaze party, silently stopping its e-invoice sending and receiving"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "A",
+          "label": "Guard adoption and deletion: refuse AlreadyExists adoption when another company holds the same kennitala; delete only a registration this company made",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "ActivationService, CompanyRepository lookup, tests"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Two guards in the service. Adoption is refused when another company holds the same normalized kennitala, reusing the existing \"already registered elsewhere\" code; deactivate calls the provider only when this company has a registration (the local status is Pending, Active or Failed). Sketch, not compiled:"
+            },
+            {
+              "form": "diff",
+              "file": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs",
+              "note": "sketch: adoption guard + local-status guard on deactivate",
+              "code": "@@ -91,6 +91,12 @@\n         var company = await GetCompanyAsync();\n \n+        var row = await repository.GetAsync();\n+        if (row is null || row.Status == Off)\n+        {\n+            return await statusService.GetAsync();\n+        }\n+\n         try\n         {\n             await registration.DeleteAsync(Kennitala.Normalize(company.SSId), cancellationToken);\n@@ -156,6 +162,12 @@\n     private async Task<(int Status, string? ErrorCode)> AdoptExistingPartyAsync(\n         int companyId,\n         string kennitala,\n         CancellationToken cancellationToken)\n     {\n+        if (await companyRepository.IsSSIdUsedByOtherCompanyAsync(kennitala, companyId))\n+        {\n+            return (Failed, SalesErrors.EInvoiceActivationAlreadyRegisteredCode);\n+        }\n+\n         RegistrationStatus partyStatus = await registration.GetStatusAsync(kennitala, cancellationToken);"
+            },
+            {
+              "form": "prose",
+              "text": "`IsSSIdUsedByOtherCompanyAsync` is a new `ICompanyRepository` method: the normalized `REPLACE` comparison from `ExistsBySSIdAsync`, any company status, excluding `companyId`. `Sys7C.Companies` is read through the existing `ICompanyRepository` the service already injects, so no new cross-module reference is added."
+            }
+          ],
+          "outcome": "adoption refused with ERR_EINVOICE_ACTIVATION_ALREADY_REGISTERED when another company holds the kennitala; deactivate skips the provider call when this company never registered"
+        },
+        {
+          "id": "B",
+          "label": "Move registration state to a kennitala-level Sys7C table and authorise company access to it",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "new Sys7C table, ownership registry, ADR-004 review"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "A Sys7C table keyed by kennitala would make one row the single owner of the provider party, with company access authorised against it. It is the clean model if several companies sharing a kennitala becomes a real case, but it means a new table owner entry, a cross-module design under ADR-004 and a rewrite of the per-company status this PR stores."
+            }
+          ]
+        },
+        {
+          "id": "C",
+          "label": "Keep adoption as decided in part 1; track the shared-kennitala case under S7C1-5485",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "PR description only"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Keeps the code as is and leaves the PR description's open question in place. The cross-tenant delete through an Off company stays reachable by any Admin of a company that shares the kennitala."
+            }
+          ]
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "A",
+        "reason": "Two active companies can share a normalized kennitala: the Sys7C unique index is on the raw SSId (\"123456-7890\" and \"1234567890\" differ) and PUT /companies (Admin) has no normalized check; inactive companies are outside the filtered index. Worse than adoption, DeactivateAsync calls DeleteAsync unconditionally, so a company that never activated can delete another tenant's party. A small guard closes both without the redesign B needs; C leaves a cross-tenant delete open.",
+        "confidence": "high",
+        "sources": [
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:89-106",
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:145",
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:156-165",
+          "7c.Migrations/Migrations/Sys7C/20260921_001_FilterCompaniesSSIdIndexToActive.sql:14-16",
+          "7c.DAL/Repositories/System/CompanyRepository.cs:209-220",
+          "System Module/7c.System/Services/Companies/CompanyService.cs (UpdateAsync: no SSId uniqueness check)",
+          "specs/s7c1-5476-part-1-e-invoicing-activation-m8mow0.md:115"
+        ],
+        "unverified": [
+          "Whether Unimaze treats two 7C companies with one kennitala as one manager (open question S7C1-5485)"
+        ]
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: the part-1 spec decision 'Shared kennitala' (specs/...m8mow0.md:115) accepted adoption on AlreadyExists; option A reverses it",
+      "dependsOn": null,
+      "decision": {
+        "by": "owner",
+        "choice": "A",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "The cross-tenant delete is real and easier to reach than the comment says: `DeactivateAsync` sends `DeletePartyAsync` for the company's kennitala without checking that this company ever registered it. The comment's three assertions, judged one by one:\n\n- \"`AlreadyExists` is adopted using only the kennitala\": valid. `AdoptExistingPartyAsync` reads the party status by kennitala and stores it as this company's status (`ElectronicInvoicingActivationService.cs:156-165`). Inside one Unimaze manager (7C's account at Unimaze), `AlreadyExists` means \"a party with this kennitala already exists under our account\", so it can belong to another 7C company.\n- \"Two companies that share a kennitala\": partly valid. Creating a company refuses a kennitala already used by an active company, comparing with dashes and spaces stripped (`CompanyRepository.cs:208-220`). But the database index enforces uniqueness on the raw text only, among active companies only (`20260921_001_FilterCompaniesSSIdIndexToActive.sql:14-16`), and `PUT /companies` (Admin) maps a new `SSId` without any uniqueness check. So `123456-7890` and `1234567890` can sit on two active companies, and an inactive company keeps its kennitala.\n- \"Either company's deactivate call can delete the single provider party\": valid, and broader. Deactivate does not look at the local status at all, so even a company that is Off and never activated deletes the other tenant's party."
+        },
+        {
+          "form": "code",
+          "file": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs",
+          "start": 89,
+          "highlight": [
+            95,
+            106
+          ],
+          "code": "    public async Task<ElectronicInvoicingStatusResponse> DeactivateAsync(CancellationToken cancellationToken)\n    {\n        var company = await GetCompanyAsync();\n\n        try\n        {\n            await registration.DeleteAsync(Kennitala.Normalize(company.SSId), cancellationToken);\n        }\n        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)\n        {\n            throw new CustomException(\n                \"The electronic invoicing registration could not be removed.\",\n                StatusCodes.Status503ServiceUnavailable,\n                SalesErrors.EInvoiceDeactivationFailedCode,\n                ex);\n        }\n\n        await repository.SetAsync(Off, null);\n\n        return await statusService.GetAsync();",
+          "note": "deactivate deletes by kennitala, then stores Off"
+        },
+        {
+          "form": "prose",
+          "text": "The part-1 spec accepted adoption knowingly (`specs/s7c1-5476-part-1-e-invoicing-activation-m8mow0.md:115`: \"company B's deactivate also deletes company A's party; part 2 must account for it\"). Part 2 did not add that account, which is why this needs your call rather than the agent's."
+        }
+      ]
+    },
+    {
+      "id": "38983",
+      "title": "Deactivate and status use the current SSId, so an SSId change orphans the provider party",
+      "round": 2,
+      "origin": {
+        "quote": "**CRITICAL**  bug\n\n[Blocker] This deletes by the company's current SSId, but SSId is editable (`System Module/7c.System.Tests/Services/CompanyServiceTests/UpdateAsyncTests.cs:120-125`) and the activation row does not persist the identifier used for registration. After an SSId change, NotFound is treated as successful deletion, Off is stored, and the old provider party remains active. Persist the normalized registration identifier when claiming/activating and use that persisted value for status, Peppol ID, and deletion (or prohibit SSId changes while registered).",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:95",
+        "verdict": "valid",
+        "verdictReason": "SSId is updatable via PUT /companies (UpdateCompanyEndpoint.cs:11, Admin); the activation row has only ActivationId, Status, ErrorCode, UpdatedAt; both services re-read company.SSId on every call."
+      },
+      "kind": "data integrity bug",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Small (kernel interface, Sales guard, one check, error code, tests)"
+        },
+        {
+          "label": "Fix in",
+          "value": "This PR"
+        },
+        {
+          "label": "Reversibility",
+          "value": "One-commit revert; no schema change"
+        }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "after an Admin edits the company SSId, deactivate deletes nothing and stores Off while the old Unimaze party stays live and billed"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "A",
+          "label": "Persist the normalized kennitala on the activation row at claim; use it for refresh, adoption, Peppol ID and delete",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "migration + rollback, repository, both services, tests"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "The table is created by this PR and holds only test data, so a column added now needs no data migration. The claim writes the kennitala it is about to register; every later call reads it back. Sketch:"
+            },
+            {
+              "form": "diff",
+              "file": "7c.Migrations/Migrations/Company/20261127_001_CreateSLSElectronicInvoicingActivations.sql",
+              "note": "new column",
+              "code": "@@ -4,6 +4,7 @@\n         [ActivationId] INT           NOT NULL,\n         [Status]       INT           NOT NULL,\n+        [Kennitala]    NVARCHAR(10)  NULL,\n         [ErrorCode]    NVARCHAR(100) NULL,\n         [UpdatedAt]    DATETIME2(3)  NOT NULL,"
+            },
+            {
+              "form": "diff",
+              "file": "Sales Module/7c.Sales.DAL/Repositories/ElectronicInvoicingActivationRepository.cs",
+              "note": "claim stores the kennitala",
+              "code": "@@ -26,1 +26,1 @@\n-    public async Task<bool> TryClaimAsync()\n+    public async Task<bool> TryClaimAsync(string kennitala)\n@@ -38,2 +38,2 @@\n                 UPDATE [{companyCode}].[{Table}]\n-                SET [Status] = {PendingStatus}, [ErrorCode] = NULL, [UpdatedAt] = SYSUTCDATETIME()\n+                SET [Status] = {PendingStatus}, [Kennitala] = @Kennitala, [ErrorCode] = NULL, [UpdatedAt] = SYSUTCDATETIME()"
+            },
+            {
+              "form": "prose",
+              "text": "Refresh, adoption, delete and `Kennitala.PeppolId` then use `row.Kennitala` instead of `company.SSId`. Deactivate keeps the column when it stores Off, so a retried delete still targets the registered party."
+            }
+          ],
+          "outcome": "Kennitala column added to SLSElectronicInvoicingActivations; every provider call and the Peppol ID use the stored value"
+        },
+        {
+          "id": "B",
+          "label": "Refuse SSId changes by having System read the Sales activation table directly",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "System module reading a Sales-owned table: cross-module read under ADR-004"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "System would have to read `SLSElectronicInvoicingActivations` in every company schema before accepting an `SSId` change. That table is Sales-owned, so it is a cross-module read under ADR-004, and a legitimate correction of a mistyped kennitala becomes impossible without deactivating first."
+            }
+          ]
+        },
+        {
+          "id": "C",
+          "label": "Follow-up ticket; note it in the PR description",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "PR description"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Leaves the drift in place. Cheap now only in the sense of no work: after merge, adding the column needs a data migration that backfills from `Sys7C.Companies.SSId`, which is exactly the value that may have changed."
+            }
+          ]
+        },
+        {
+          "id": "D",
+          "label": "Block kennitala changes in PUT /companies while e-invoicing is not Off, through a kernel guard Sales implements",
+          "outcome": "PUT /companies refuses an SSId change with ERR_COMPANY_SSID_LOCKED_BY_EINVOICING until e-invoicing is switched off",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "7c.Core interface, Sales guard, CompanyService.UpdateAsync, ErrorMessages en + is, tests"
+            },
+            {
+              "label": "Schema change",
+              "value": "none"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "The kennitala stays equal to the registered one for as long as a party may exist, so today's code (delete, refresh, Peppol ID, incoming-invoice routing) keeps working unchanged. A typo is fixed in Peppol's own order: switch off (deletes the party under the old kennitala), edit the SSId, switch on (registers the new one). Pending and Failed are locked too, because a Failed row can still have a live party (issue 38982). Sketch, not compiled:"
+            },
+            {
+              "form": "code",
+              "file": "Core Module/7c.Core/Companies/ICompanyIdentifierChangeGuard.cs",
+              "start": 1,
+              "highlight": [],
+              "note": "new kernel interface",
+              "code": "namespace _7c.Core.Companies;\n\n// Throws a coded exception when the company's kennitala may not change now.\npublic interface ICompanyIdentifierChangeGuard\n{\n    Task EnsureCanChangeAsync(string companyCode);\n}"
+            },
+            {
+              "form": "diff",
+              "file": "System Module/7c.System/Services/Companies/CompanyService.cs",
+              "note": "the one place SSId is written",
+              "code": "@@ -116,2 +116,8 @@\n         var company = Mapper.Map<Company>(updateCompanyRequest);\n+        if (Kennitala.Normalize(company.SSId) != Kennitala.Normalize(oldcompany.SSId))\n+        {\n+            foreach (var guard in identifierChangeGuards)\n+            {\n+                await guard.EnsureCanChangeAsync(oldcompany.CompanyCode);\n+            }\n+        }\n         company.CompanyCode = oldcompany.CompanyCode;"
+            },
+            {
+              "form": "prose",
+              "text": "Sales implements the guard by reading `SLSElectronicInvoicingActivations` in the schema of `companyCode`, not the caller's schema: `PUT /companies` takes the company `Id` from the request, so an Admin can update a company other than the one in the token. Any status other than Off throws `BadRequestException(\"Switch off electronic invoicing before changing the kennitala.\", \"ERR_COMPANY_SSID_LOCKED_BY_EINVOICING\")`, with `en` and `is` text in `ErrorMessages/*/Sales.json`. `Kennitala.Normalize` is internal to Sales today, so the comparison in System needs the same dash-and-space stripping `CompanyRepository.ExistsBySSIdAsync` already does (`CompanyRepository.cs:214`), or that helper moved to the kernel. Registering the guard as `IEnumerable<ICompanyIdentifierChangeGuard>` adds no project reference: System already depends on `7c.Core`, and Sales implements a kernel interface."
+            }
+          ]
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "D",
+        "reason": "A Peppol participant ID is permanent and an Icelandic kennitala identifies one legal entity, so an SSId edit is either a typo fix or a different entity, and both need the old registration removed first. D enforces that order at the only code path that writes SSId, with no schema change; A keeps the party under a kennitala incoming-invoice routing no longer matches, B makes System read a Sales-owned table, C leaves the drift.",
+        "confidence": "medium",
+        "sources": [
+          "System Module/7c.System/Services/Companies/CompanyService.cs:112-121",
+          "Expenses Module/7c.Expenses/EventHandlers/IncomingElectronicInvoiceReceivedEventHandler.cs:73",
+          "7c.DAL/Repositories/System/CompanyRepository.cs:208-220",
+          "docs/adr/004-module-dependency-rules.md:58-68",
+          "System Module/7c.System/7c.System.csproj:28-35"
+        ],
+        "unverified": [
+          "Peppol needs the old participant deregistered before a new identifier is registered, and an ID still active elsewhere is refused with 'Participant already exists' (from search summaries of SAP KB 3679261 and eConnect docs, pages not opened)",
+          "TimeChimp locks KvK/KBO and VAT number after Peppol verification; Zoho requires switching e-invoicing off before changing the identifier (from search summaries, pages not opened)",
+          "An Icelandic kennitala is assigned at registration and kept through name and board changes (from search summaries of lög 17/2003 and Skatturinn pages, pages not opened)",
+          "Whether 7c.Core already has a module-implemented hook to copy"
+        ]
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: D adds a product rule (no kennitala edits while e-invoicing is on); it was added on the owner's request in round 1 and needs confirming",
+      "dependsOn": null,
+      "decision": {
+        "by": "owner",
+        "choice": "D",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "Valid: every provider call and the Peppol ID read the company's current `SSId`, and the activation row stores nothing that says which kennitala was registered. An Admin can change `SSId` through `PUT /companies` (`UpdateCompanyEndpoint.cs:11-12`), so after a change the service talks to a party that does not exist."
+        },
+        {
+          "form": "code",
+          "file": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs",
+          "start": 93,
+          "highlight": [
+            95,
+            106
+          ],
+          "code": "        try\n        {\n            await registration.DeleteAsync(Kennitala.Normalize(company.SSId), cancellationToken);\n        }\n        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)\n        {\n            throw new CustomException(\n                \"The electronic invoicing registration could not be removed.\",\n                StatusCodes.Status503ServiceUnavailable,\n                SalesErrors.EInvoiceDeactivationFailedCode,\n                ex);\n        }\n\n        await repository.SetAsync(Off, null);",
+          "note": "delete targets today's SSId"
+        },
+        {
+          "form": "prose",
+          "text": "The adapter turns the provider's `NOT_FOUND` into success (`UnimazeElectronicInvoicingRegistration.cs:46-49`), so a delete aimed at the new kennitala finds nothing, reports success, and the service stores Off. The party under the old kennitala keeps receiving invoices and stays on the billing package. The status read has the same drift: it builds the Peppol ID (the `0196:` + kennitala address other parties send invoices to) from the current `SSId` (`ElectronicInvoicingStatusService.cs:33-35`), so it would show an address nobody registered."
+        },
+        {
+          "form": "table",
+          "caption": "What each option leaves behind after an Admin edits the SSId",
+          "columns": [
+            "Option",
+            "Delete and Peppol ID",
+            "Incoming invoices",
+            "Schema",
+            "Cross-module"
+          ],
+          "rows": [
+            [
+              "A: store the kennitala",
+              "correct (stored value)",
+              "lost: routed by current SSId, party still under the old one",
+              "new column; migration-journal and width risks",
+              "none"
+            ],
+            [
+              "B: System reads Sales table",
+              "correct (edit refused)",
+              "correct",
+              "none",
+              "System reads a Sales-owned table"
+            ],
+            [
+              "C: follow-up",
+              "wrong party",
+              "lost",
+              "none",
+              "none"
+            ],
+            [
+              "D: kernel guard",
+              "correct (edit refused)",
+              "correct",
+              "none",
+              "none: Sales implements a kernel interface"
+            ]
+          ]
+        },
+        {
+          "form": "prose",
+          "text": "Option A's risks were found after the first round: incoming invoices are routed by the current SSId (`IncomingElectronicInvoiceReceivedEventHandler.cs:73`), so a party kept under the old kennitala receives invoices no company matches; a claim from Failed overwrites the stored kennitala while the old party may live; editing an already-applied migration is skipped by a journaling runner (not verified in the runner code); and `NVARCHAR(10)` truncates the non-10-digit SSIds the part-1 spec passes through unchanged."
+        }
+      ]
+    },
+    {
+      "id": "38981",
+      "title": "Deactivate can race an in-flight activation and leave the provider registered while local status is Off",
+      "round": 2,
+      "origin": {
+        "quote": "**CRITICAL**  concurrency\n\n[Blocker] Deactivation is not coordinated with the activation claim. If this delete runs after activation has claimed Pending but before `CreatePartyAsync` completes, it can report NotFound and deactivation stores Off; the in-flight create can then succeed, while `TrySetAsync(Pending, ...)` refuses to record it. The provider remains registered although the company is shown as Off. Serialize these transitions with a claimed deactivation state/operation token, or reject deactivation while activation is Pending.",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:93",
+        "verdict": "valid",
+        "verdictReason": "DeactivateAsync writes Off unconditionally (Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:106) while activation holds Pending; StoreOutcomeAsync then only logs a warning (Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:123-129). The author confirmed the race in threads 38975 and 38977."
+      },
+      "kind": "concurrency bug",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Medium (2 columns, repository, service, adapter timeout, error code, tests)"
+        },
+        {
+          "label": "Fix in",
+          "value": "This PR"
+        },
+        {
+          "label": "Reversibility",
+          "value": "Cheap before merge; a migration after"
+        }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "switch-off during an in-flight switch-on leaves a live, billed Unimaze party while the company sees Off"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "A",
+          "label": "Compensate in activation: when the outcome cannot be stored and the row is now Off, delete the party just created",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "StoreOutcomeAsync + tests"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "When the outcome cannot be stored, the activation re-reads the row; if it is Off and the outcome means a party now exists, it deletes that party itself. Sketch:"
+            },
+            {
+              "form": "diff",
+              "file": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs",
+              "note": "sketch: compensate in StoreOutcomeAsync",
+              "code": "@@ -121,10 +121,22 @@\n-    private async Task StoreOutcomeAsync(int companyId, int status, string? errorCode)\n+    private async Task StoreOutcomeAsync(int companyId, string kennitala, int status, string? errorCode)\n     {\n-        if (!await repository.TrySetAsync(Pending, status, errorCode))\n+        if (await repository.TrySetAsync(Pending, status, errorCode))\n         {\n-            logger.LogWarning(\n-                \"Electronic invoicing outcome {Status} of company {CompanyId} was not stored because the status changed meanwhile\",\n-                status,\n-                companyId);\n+            return;\n+        }\n+\n+        logger.LogWarning(\n+            \"Electronic invoicing outcome {Status} of company {CompanyId} was not stored because the status changed meanwhile\",\n+            status,\n+            companyId);\n+\n+        var row = await repository.GetAsync();\n+        if (row?.Status == Off && status is Active or Pending)\n+        {\n+            await registration.DeleteAsync(kennitala, CancellationToken.None);\n         }\n     }"
+            },
+            {
+              "form": "timeline",
+              "caption": "With A: the same ordering ends consistent",
+              "lanes": [
+                "ActivateAsync",
+                "DeactivateAsync",
+                "Unimaze",
+                "Activation row"
+              ],
+              "events": [
+                {
+                  "lane": 0,
+                  "at": 1,
+                  "label": "TryClaimAsync"
+                },
+                {
+                  "lane": 3,
+                  "at": 1,
+                  "label": "Pending"
+                },
+                {
+                  "lane": 1,
+                  "at": 2,
+                  "label": "DeletePartyAsync"
+                },
+                {
+                  "lane": 3,
+                  "at": 3,
+                  "label": "SetAsync(Off)"
+                },
+                {
+                  "lane": 0,
+                  "at": 4,
+                  "label": "CreatePartyAsync"
+                },
+                {
+                  "lane": 0,
+                  "at": 5,
+                  "label": "TrySetAsync refused; row is Off"
+                },
+                {
+                  "lane": 0,
+                  "at": 6,
+                  "label": "DeleteAsync"
+                },
+                {
+                  "lane": 2,
+                  "at": 6,
+                  "label": "party removed"
+                }
+              ],
+              "result": "Unimaze and row agree: Off"
+            },
+            {
+              "form": "prose",
+              "text": "`CancellationToken.None` on the compensating delete is deliberate: the user's request may already be cancelled, and the delete must still run. If the delete itself fails it should log an error with the company id, since the provider then needs manual cleanup; how DeleteParty behaves on a party that is still MigrationPending is the open Unimaze question S7C1-5485 and is not verified here."
+            }
+          ],
+          "outcome": "activation deletes the party it created when a deactivate won the race"
+        },
+        {
+          "id": "B",
+          "label": "Refuse deactivate while Pending (new ERR code) and make the Off write conditional",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "DeactivateAsync, repository, error catalogue en + is"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Refusing switch-off while Pending also blocks the legitimate case of cancelling a registration that Unimaze holds in MigrationPending, which may last much longer than the request. It still needs the Off write made conditional (`TrySetAsync(current, Off)`), otherwise a claim that lands between deactivate's read and its write is overwritten. It also adds an `ERR_*` code with `en` and `is` text."
+            }
+          ]
+        },
+        {
+          "id": "C",
+          "label": "Follow-up ticket \"E-invoicing: make deactivate safe against in-flight activation\"",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "new Jira ticket"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Matches the author's replies in threads 38975 and 38977. The race stays in main until the ticket lands; with only test companies the practical exposure is low, but Copilot's thread stays open as a blocker until you resolve it with that reason."
+            }
+          ]
+        },
+        {
+          "id": "D",
+          "label": "Serialise activate and deactivate with a short operation lease and a fencing token; a conflicting call gets 409",
+          "outcome": "a switch-on or switch-off while another is in flight returns 409 ERR_EINVOICE_OPERATION_IN_PROGRESS; outcome writes carry the operation token",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "migration (2 columns), repository, ActivationService, Unimaze adapter, ErrorMessages en + is, tests"
+            },
+            {
+              "label": "User sees",
+              "value": "\"try again in a moment\" only during the seconds a Unimaze call runs"
+            },
+            {
+              "label": "Contracts",
+              "value": "unchanged: status enum stays Off / Pending / Active / Failed"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "Both operations take the same per-company lease in one conditional `UPDATE` before calling Unimaze, so they can never overlap; the one that loses gets 409, the way DynamoDB answers a delete during CREATING and Azure Resource Manager answers `AnotherOperationInProgress`. Every outcome write carries the operation's token, so an operation that outlived its lease cannot overwrite a newer one. Sketch, not compiled:"
+            },
+            {
+              "form": "diff",
+              "file": "7c.Migrations/Migrations/Company/20261127_001_CreateSLSElectronicInvoicingActivations.sql",
+              "note": "two columns (a new paired migration if 20261127_001 already ran anywhere shared)",
+              "code": "@@ -4,6 +4,8 @@\n         [ActivationId] INT           NOT NULL,\n         [Status]       INT           NOT NULL,\n         [ErrorCode]    NVARCHAR(100) NULL,\n+        [OperationToken] UNIQUEIDENTIFIER NULL,\n+        [LeaseUntil]     DATETIME2(3)     NULL,\n         [UpdatedAt]    DATETIME2(3)  NOT NULL,"
+            },
+            {
+              "form": "code",
+              "file": "Sales Module/7c.Sales.DAL/Repositories/ElectronicInvoicingActivationRepository.cs",
+              "start": 1,
+              "highlight": [
+                4,
+                5,
+                6
+              ],
+              "note": "TryAcquireAsync: one statement, database clock",
+              "code": "UPDATE [{companyCode}].[{Table}]\nSET [OperationToken] = @Token,\n    [LeaseUntil] = DATEADD(SECOND, 120, SYSUTCDATETIME()),\n    [Status] = CASE WHEN @Claim = 1 THEN {PendingStatus} ELSE [Status] END\nWHERE [ActivationId] = 1\n  AND ([LeaseUntil] IS NULL OR [LeaseUntil] < SYSUTCDATETIME())\n  AND (@Claim = 0 OR [Status] IN ({OffStatus}, {FailedStatus}));"
+            },
+            {
+              "form": "diff",
+              "file": "Sales Module/7c.Sales.DAL/Repositories/ElectronicInvoicingActivationRepository.cs",
+              "note": "every outcome write is fenced and releases the lease",
+              "code": "@@ -64,4 +64,5 @@\n             UPDATE [{companyCode}].[{Table}]\n-            SET [Status] = @Status, [ErrorCode] = @ErrorCode, [UpdatedAt] = SYSUTCDATETIME()\n-            WHERE [ActivationId] = 1 AND [Status] = @ExpectedStatus;\n+            SET [Status] = @Status, [ErrorCode] = @ErrorCode, [UpdatedAt] = SYSUTCDATETIME(),\n+                [OperationToken] = NULL, [LeaseUntil] = NULL\n+            WHERE [ActivationId] = 1 AND [OperationToken] = @Token;"
+            },
+            {
+              "form": "prose",
+              "text": "`DeactivateAsync` acquires the lease (without claiming), deletes at Unimaze, then writes Off with the same fenced update; if the delete throws, it releases the lease and keeps the status, as today. A refused acquire throws `CustomException(..., StatusCodes.Status409Conflict, \"ERR_EINVOICE_OPERATION_IN_PROGRESS\")` with `en` and `is` text in `ErrorMessages/*/Sales.json`. The adapter wraps each Unimaze call in a linked `CancellationTokenSource` of 30 seconds, because `7c.UnimazeProvider.Client` sets no gRPC deadline; that keeps every call well inside the 120-second lease, so a lease only expires on its own after a crash. The lease length lives in `ElectronicInvoicingActivationOptions`, not in the SQL, in the real change."
+            },
+            {
+              "form": "timeline",
+              "caption": "With D: switch-off during switch-on is refused, then succeeds",
+              "lanes": [
+                "ActivateAsync",
+                "DeactivateAsync",
+                "Unimaze",
+                "Activation row"
+              ],
+              "events": [
+                {
+                  "lane": 0,
+                  "at": 1,
+                  "label": "TryAcquireAsync(claim)"
+                },
+                {
+                  "lane": 3,
+                  "at": 1,
+                  "label": "Pending, token T1"
+                },
+                {
+                  "lane": 1,
+                  "at": 2,
+                  "label": "TryAcquireAsync refused: 409"
+                },
+                {
+                  "lane": 0,
+                  "at": 3,
+                  "label": "CreatePartyAsync"
+                },
+                {
+                  "lane": 2,
+                  "at": 3,
+                  "label": "party created"
+                },
+                {
+                  "lane": 3,
+                  "at": 4,
+                  "label": "Active where token = T1; lease freed"
+                },
+                {
+                  "lane": 1,
+                  "at": 5,
+                  "label": "retry: acquire T2, delete"
+                },
+                {
+                  "lane": 3,
+                  "at": 6,
+                  "label": "Off where token = T2"
+                }
+              ],
+              "result": "Unimaze and row agree: Off"
+            }
+          ]
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "D",
+        "reason": "D closes every interleaving our code controls by never letting the two operations overlap, which is how DynamoDB and Azure Resource Manager handle a delete during a create. A compensates after the fact and opens a new race (a late compensating delete can remove a party a second activation just adopted), with a one-shot delete nothing retries; B blocks switch-off for all of MigrationPending, D only for the seconds a call runs.",
+        "confidence": "medium",
+        "sources": [
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:78-84",
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:93-106",
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:121-130",
+          "Sales Module/7c.Sales.DAL/Repositories/ElectronicInvoicingActivationRepository.cs:26-74",
+          "Sales Module/7c.Sales/ElectronicInvoicing/UnimazeElectronicInvoicingRegistration.cs:25",
+          "7c.UnimazeProvider.Client 0.3.0-beta.17 decompiled: UnimazeProvider.cs:11-39 (no gRPC deadline)"
+        ],
+        "unverified": [
+          "Unimaze cannot check our fencing token, so an operation that outlives its lease (process stall, or a cancelled gRPC call that still completes at Unimaze) can still create a party after a later switch-off; the 30 s call limit inside a 120 s lease makes it rare, not impossible",
+          "No reconciliation job compares local status with Unimaze; the refresh endpoint covers only Pending rows. Follow-up ticket suggested: periodic GetPartyStatusAsync check that logs or fixes drift",
+          "DynamoDB refuses DeleteTable on a CREATING table with ResourceInUseException; Azure Resource Manager lets one of two conflicting operations win and answers the other 409 AnotherOperationInProgress; Microsoft's compensating-transaction guidance requires compensation to be idempotent, retryable and resumable (from search summaries, pages not opened)",
+          "Lease plus fencing token follows Kleppmann's 'How to do distributed locking' (from search summaries of secondary write-ups, page not opened)",
+          "Effect of DeleteParty on a party still being created or MigrationPending (open question S7C1-5485)"
+        ]
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "costly to reverse: adds two columns to the activation table and a user-facing 409; added on the owner's request in round 1 and needs confirming",
+      "dependsOn": null,
+      "decision": {
+        "by": "owner",
+        "choice": "D",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "Valid: switch-off writes Off without looking at the activation that is still running, and that activation then cannot store its result, so the provider ends up with a live party while the company sees Off. Switch-on works in three steps: claim the row as Pending in one SQL statement (`TryClaimAsync`), call `CreatePartyAsync` at Unimaze, then store the result only if the row is still Pending (`TrySetAsync(Pending, ...)`, `ElectronicInvoicingActivationService.cs:121-130`). Switch-off deletes at Unimaze and writes Off unconditionally (`:106`)."
+        },
+        {
+          "form": "timeline",
+          "caption": "Today: switch-off lands between the claim and the create",
+          "lanes": [
+            "ActivateAsync",
+            "DeactivateAsync",
+            "Unimaze",
+            "Activation row"
+          ],
+          "events": [
+            {
+              "lane": 0,
+              "at": 1,
+              "label": "TryClaimAsync"
+            },
+            {
+              "lane": 3,
+              "at": 1,
+              "label": "Pending"
+            },
+            {
+              "lane": 1,
+              "at": 2,
+              "label": "DeletePartyAsync"
+            },
+            {
+              "lane": 2,
+              "at": 2,
+              "label": "NOT_FOUND = success"
+            },
+            {
+              "lane": 3,
+              "at": 3,
+              "label": "SetAsync(Off)"
+            },
+            {
+              "lane": 0,
+              "at": 4,
+              "label": "CreatePartyAsync"
+            },
+            {
+              "lane": 2,
+              "at": 4,
+              "label": "party created",
+              "bad": true
+            },
+            {
+              "lane": 0,
+              "at": 5,
+              "label": "TrySetAsync refused; only a warning is logged",
+              "bad": true
+            }
+          ],
+          "result": "party live and billed, company shows Off"
+        },
+        {
+          "form": "code",
+          "file": "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs",
+          "start": 121,
+          "highlight": [
+            123,
+            125
+          ],
+          "code": "    private async Task StoreOutcomeAsync(int companyId, int status, string? errorCode)\n    {\n        if (!await repository.TrySetAsync(Pending, status, errorCode))\n        {\n            logger.LogWarning(\n                \"Electronic invoicing outcome {Status} of company {CompanyId} was not stored because the status changed meanwhile\",\n                status,\n                companyId);\n        }\n    }",
+          "note": "the lost outcome is only logged"
+        },
+        {
+          "form": "prose",
+          "text": "The window is the length of the `CreatePartyAsync` plus status call, so it takes an Admin clicking switch-off within seconds of switch-on, or two Admins at once. The next switch-on self-heals through `AlreadyExists` adoption, but until then the company is billed for a registration it switched off. The author's earlier reply is right that a conditional Off write alone does not close it: the party is created after deactivate has already finished."
+        },
+        {
+          "form": "table",
+          "caption": "What each option leaves behind in the orderings that matter",
+          "columns": [
+            "Option",
+            "Switch-off lands before CreateParty",
+            "Late compensation vs second switch-on",
+            "Process dies mid-operation",
+            "Switch-off during MigrationPending"
+          ],
+          "rows": [
+            [
+              "A: compensate",
+              "consistent (activation deletes)",
+              "party deleted while row says Active",
+              "party orphaned; nothing retries",
+              "allowed"
+            ],
+            [
+              "B: refuse while Pending",
+              "refused",
+              "n/a",
+              "row stuck Pending until refresh",
+              "refused for days"
+            ],
+            [
+              "C: follow-up",
+              "party live, row Off",
+              "n/a",
+              "party orphaned",
+              "allowed"
+            ],
+            [
+              "D: lease + fencing",
+              "refused with 409, retry succeeds",
+              "cannot happen: operations never overlap",
+              "lease expires after 120 s; refresh or retry resolves",
+              "allowed once no call is in flight"
+            ]
+          ]
+        },
+        {
+          "form": "prose",
+          "text": "Option A's risks came out of the round-1 research. First, A checks then acts with no ordering: if A1 reads Off and starts its compensating delete while a second switch-on A2 claims the row and adopts A1's party through `AlreadyExists`, A1 deletes the party A2 just stored as Active. Second, the compensating delete runs once, in memory: if it fails or the process stops, the party stays and nothing retries it, while the compensating-transaction pattern expects compensation to be retryable and resumable from a durable record. Third, the client sets no gRPC deadline, so `CreatePartyAsync` can hang until the HTTP request is cancelled, and a cancelled call may still create the party at Unimaze. D removes the first by never letting the operations overlap, removes the second by not compensating at all, and bounds the third with a 30-second call limit."
+        }
+      ]
+    },
+    {
+      "id": "38984",
+      "title": "Unimaze client is pinned to prerelease 0.3.0-beta.17",
+      "round": 1,
+      "origin": {
+        "quote": "**CRITICAL**  operational_implications\n\n[Blocker] This production integration is pinned to a prerelease client, and the PR's own merge criteria state that `0.3.0-beta.17` must be replaced by a stable release before merge. Update this reference to the approved stable version once published and rerun the adapter tests against that API.",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "Sales Module/7c.Sales/7c.Sales.csproj:19",
+        "verdict": "partly",
+        "verdictReason": "The reference is a prerelease and the PR description lists stable-before-merge, but no repo rule requires it: main already pins 7c.Banking.Clients 2.0.0-alpha.4 and 7c.ElectronicInvoicing.Events 0.3.0-beta.12."
+      },
+      "kind": "dependency / release gating",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Trivial (version bump)"
+        },
+        {
+          "label": "Fix in",
+          "value": "Before merge or follow-up ticket"
+        },
+        {
+          "label": "Reversibility",
+          "value": "One-commit revert"
+        }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "a later beta may change the client API or behaviour, forcing adapter changes after merge"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "A",
+          "label": "Merge on 0.3.0-beta.17; follow-up ticket to bump to stable",
+          "attributes": [
+            {
+              "label": "Precedent",
+              "value": "main already ships 7c.Banking.Clients 2.0.0-alpha.4 and 7c.ElectronicInvoicing.Events 0.3.0-beta.12"
+            }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "B",
+          "label": "Keep it a merge blocker; PR stays draft until a stable client is published",
+          "attributes": [
+            {
+              "label": "Waits on",
+              "value": "S7C1-5485"
+            }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "A",
+        "reason": "No repo rule forbids internal prereleases and main already references two (7c.Banking.Clients alpha.4, 7c.ElectronicInvoicing.Events beta.12). The feed has no stable 0.3.0 (only beta.17 and alpha.39); with test users only, a later API change costs one adapter commit, while B holds the feature on S7C1-5485.",
+        "confidence": "medium",
+        "sources": [
+          "Sales Module/7c.Sales/7c.Sales.csproj:19",
+          "Finance Module/7c.Finance/7c.Finance.csproj:14 (origin/main)",
+          "Sales Module/7c.Sales/7c.Sales.csproj:17 (origin/main)",
+          "dotnet package search 7c.UnimazeProvider.Client --prerelease (2026-11-30)"
+        ],
+        "unverified": [
+          "When S7C1-5485 will publish a stable client"
+        ]
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: release gating; stable-before-merge is the author's own merge criterion in the PR description",
+      "dependsOn": null,
+      "decision": {
+        "by": "owner",
+        "choice": "A",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "The pin is a prerelease, but nothing in the repository forbids prereleases of the team's own packages, and main already ships two. Stable-before-merge comes from this PR's own description, so it is your rule to keep or relax. The NuGet feed has no stable `7c.UnimazeProvider.Client` yet: `dotnet package search` on 2026-11-30 lists only `0.3.0-beta.17` and `0.3.0-alpha.39`."
+        },
+        {
+          "form": "table",
+          "caption": "Internal prerelease references already on origin/main",
+          "columns": [
+            "Package",
+            "Version",
+            "Where"
+          ],
+          "rows": [
+            [
+              "7c.Banking.Clients",
+              "2.0.0-alpha.4",
+              "Finance Module/7c.Finance/7c.Finance.csproj:14"
+            ],
+            [
+              "7c.ElectronicInvoicing.Events",
+              "0.3.0-beta.12",
+              "Sales Module/7c.Sales/7c.Sales.csproj:17, Expenses Module/7c.Expenses/7c.Expenses.csproj:17"
+            ],
+            [
+              "7c.UnimazeProvider.Client (this PR)",
+              "0.3.0-beta.17",
+              "Sales Module/7c.Sales/7c.Sales.csproj:19"
+            ]
+          ]
+        },
+        {
+          "form": "prose",
+          "text": "What a later beta can break is narrow: the adapter (`UnimazeElectronicInvoicingRegistration.cs`) uses `CreatePartyAsync`, `GetPartyStatusAsync`, `DeletePartyAsync`, `PartyStatus` and the gRPC status codes, all covered by `UnimazeElectronicInvoicingRegistrationTests`. The open Unimaze questions in S7C1-5485 are behaviour questions, not package questions; a stable version does not answer them."
+        }
+      ]
+    },
+    {
+      "id": "38985",
+      "title": "Real provider is registered with no deployment config or secrets for UNIMAZE_PROVIDER_* and activation ids",
+      "round": 1,
+      "origin": {
+        "quote": "**CRITICAL**  operational_implications\n\n[Blocker] The real provider is now registered unconditionally, but repository search finds `UNIMAZE_PROVIDER_*` only in AppHost/tests and no deployment configuration; the activation IDs are likewise only bound here. As written, deployed environments cannot use activation (missing IDs produce the documented 500, and the provider lacks endpoint/API-key settings). Add the chart/pipeline configuration and secret wiring in this PR before enabling this registration.",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "Sales Module/7c.Sales/SalesModuleExtensions.cs:147",
+        "verdict": "partly",
+        "verdictReason": "The endpoint is not needed under Dapr (the client falls back to the Dapr gRPC port); the API key and both activation ids do need chart wiring, since deployment.yaml has no envFrom. A missing key fails when the client is resolved, not at startup."
+      },
+      "kind": "deployment configuration",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Small (chart template + values)"
+        },
+        {
+          "label": "Fix in",
+          "value": "This PR"
+        },
+        {
+          "label": "Reversibility",
+          "value": "One-commit revert"
+        }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "in deployed environments activate, refresh and deactivate fail with 500 because the API key and activation ids cannot reach the pod"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "A",
+          "label": "Add chart env for UNIMAZE_PROVIDER_API_KEY and both ElectronicInvoicingActivation ids via chart.optionalEnv; leave the endpoint to Dapr",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "chart/templates/deployment.yaml, chart/values.yaml"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "diff",
+              "file": "chart/templates/deployment.yaml",
+              "note": "three optional entries after MistralOcr__ApiKey",
+              "code": "@@ -103,2 +103,7 @@\n           {{- include \"chart.flexibleEnv\" (dict \"context\" . \"varName\" \"MistralOcr__ApiKey\" \"config\" (default (dict) .Values.env.MistralOcr__ApiKey)) | nindent 10 }}\n \n+          # Unimaze provider gRPC client; the address comes from Dapr app-id unimaze-sender.\n+          {{- include \"chart.optionalEnv\" (dict \"context\" . \"varName\" \"UNIMAZE_PROVIDER_API_KEY\" \"config\" (default (dict) .Values.env.UNIMAZE_PROVIDER_API_KEY)) | nindent 10 }}\n+          {{- include \"chart.optionalEnv\" (dict \"context\" . \"varName\" \"ElectronicInvoicingActivation__BillingPackageId\" \"config\" (default (dict) .Values.env.ElectronicInvoicingActivation__BillingPackageId)) | nindent 10 }}\n+          {{- include \"chart.optionalEnv\" (dict \"context\" . \"varName\" \"ElectronicInvoicingActivation__ConfigurationTemplateId\" \"config\" (default (dict) .Values.env.ElectronicInvoicingActivation__ConfigurationTemplateId)) | nindent 10 }}\n+"
+            },
+            {
+              "form": "prose",
+              "text": "Plus matching commented placeholders under `env:` in `chart/values.yaml` (key as `secretRef`, ids as `value`). `chart.optionalEnv` renders nothing when no value is given (`_helpers.tpl:91`), so deploys stay green until the infra values for each environment are set."
+            }
+          ],
+          "outcome": "chart wires the API key (secretRef) and both ids as optional env; endpoint resolved by Dapr app-id unimaze-sender"
+        },
+        {
+          "id": "B",
+          "label": "Same, but with chart.flexibleEnv (required)",
+          "attributes": [
+            {
+              "label": "Effect",
+              "value": "every deploy fails until infra values are set"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "`chart.flexibleEnv` fails the render with \"Environment variable '...' is required\" (`_helpers.tpl:83`) when an environment has no value, so the next deploy of main fails in every environment until the infra repo is updated, for a feature no real user can use yet."
+            }
+          ]
+        },
+        {
+          "id": "C",
+          "label": "Leave the chart untouched; infra wiring in a follow-up",
+          "attributes": [
+            {
+              "label": "Effect",
+              "value": "feature returns 500 when deployed"
+            }
+          ],
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "The four endpoints are live in every environment but return 500 there; the PR description's \"Before merge\" list already says config must be set per environment, and C leaves that with no way to do it from this repo."
+            }
+          ]
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "A",
+        "reason": "The decompiled client resolves its address through Dapr (app-id unimaze-sender) when UNIMAZE_PROVIDER_ENDPOINT is unset, so the endpoint needs no wiring; the API key is mandatory and deployment.yaml lists env explicitly (no envFrom), so it cannot reach the pod without a chart entry. Feature PRs add their own chart env (MistralOcr__ApiKey, PR 3151); optionalEnv keeps deploys green until the infra repo sets values, which B would break.",
+        "confidence": "medium",
+        "sources": [
+          "7c.UnimazeProvider.Client 0.3.0-beta.17 decompiled: ServiceCollectionExtensions.GetEndpointUri and API key interceptor",
+          "chart/templates/deployment.yaml:63-125",
+          "chart/templates/_helpers.tpl:65-99",
+          "git log -S MistralOcr__ApiKey -- chart (bfb757df6, PR 3151)",
+          "Sales Module/7c.Sales/SalesModuleExtensions.cs:147-153"
+        ],
+        "unverified": [
+          "Deployed pods run with a Dapr sidecar and an app named unimaze-sender exists in the cluster (pod annotations come from the external 7c-Infrastructure values)"
+        ]
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": {
+        "by": "agent",
+        "choice": "A",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "Partly valid: the API key and the two activation ids cannot reach a deployed pod, but the endpoint does not need to. The decompiled `7c.UnimazeProvider.Client` 0.3.0-beta.17 (`ServiceCollectionExtensions.GetEndpointUri`, read with ilspycmd, not run) uses `UNIMAZE_PROVIDER_ENDPOINT` only when it is set; when Dapr is running and it is unset, it calls the local Dapr sidecar and routes to app-id `unimaze-sender`:"
+        },
+        {
+          "form": "code",
+          "file": "7c.UnimazeProvider.Client 0.3.0-beta.17 (decompiled) ServiceCollectionExtensions.cs",
+          "start": 44,
+          "highlight": [
+            47,
+            48,
+            49,
+            50
+          ],
+          "note": "Dapr fallback",
+          "code": "\tprivate static Uri GetEndpointUri(IConfiguration configuration)\n\t{\n\t\tstring value = configuration.GetValue<string>(\"UNIMAZE_PROVIDER_ENDPOINT\");\n\t\tif (DaprHelper.IsDaprRunning() && value == null)\n\t\t{\n\t\t\treturn new Uri(\"http://localhost:\" + Environment.GetEnvironmentVariable(\"DAPR_GRPC_PORT\"));\n\t\t}\n\t\tif (string.IsNullOrEmpty(value))\n\t\t{\n\t\t\tthrow new InvalidOperationException(\"UNIMAZE_PROVIDER_ENDPOINT configuration is missing. \");\n\t\t}\n\t\treturn new Uri(value, UriKind.Absolute);\n\t}"
+        },
+        {
+          "form": "prose",
+          "text": "The API key has no fallback: its interceptor throws `UNIMAZE_PROVIDER_API_KEY configuration is missing.` when the gRPC client is first built, which happens on the first activate, refresh or deactivate request, not at startup. The other app endpoints keep working. The chart cannot pass the key today, because `chart/templates/deployment.yaml:63-125` lists every env variable by name (no `envFrom`). Feature PRs add their own entries there; `MistralOcr__ApiKey` came in with PR 3151 (`bfb757df6`). That deployed pods run a Dapr sidecar and that `unimaze-sender` exists in the cluster is not visible in this repo: pod annotations come from the external `7c-Infrastructure/pipelines` values."
+        }
+      ]
+    },
+    {
+      "id": "38982",
+      "title": "Rollback migration drops the table while rows are Failed, though a provider party may still exist",
+      "round": 1,
+      "origin": {
+        "quote": "**CRITICAL**  bug\n\n[Blocker] The rollback permits dropping a Failed row, but Failed does not prove that no provider party exists: `CreatePartyAsync` may succeed and the follow-up status read may fail, after which `RegisterAsync` stores Failed. Rolling back then loses the only local indication of a potentially live registration. Refuse rollback for every status except Off (or persist a distinct state that proves creation never occurred).\n\n```suggestion\n    IF EXISTS (SELECT 1 FROM [{{SCHEMA}}].[SLSElectronicInvoicingActivations] WITH (TABLOCKX) WHERE [Status] <> 0)\n    BEGIN\n        THROW 50000, N'[{{SCHEMA}}].[SLSElectronicInvoicingActivations] is not Off and is not dropped, because the company may still be registered. Deactivate it deliberately before rolling back.', 1;\n    END\n```",
+        "author": "GitHub Copilot (7C-Org)",
+        "where": "7c.Migrations/Migrations/Company/20261127_001_CreateSLSElectronicInvoicingActivations.rollback.sql:3",
+        "verdict": "valid",
+        "verdictReason": "RegisterAsync returns Failed after a successful CreateParty when GetStatusAsync throws (caught at Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:149) or maps NotActive to Failed (Sales Module/7c.Sales/ElectronicInvoicing/UnimazeElectronicInvoicingRegistration.cs:32-37); the rollback only refuses Status IN (1, 2)."
+      },
+      "kind": "migration safety",
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Trivial (one predicate + message)"
+        },
+        {
+          "label": "Fix in",
+          "value": "This PR"
+        },
+        {
+          "label": "Reversibility",
+          "value": "One-commit revert"
+        }
+      ],
+      "stakes": {
+        "level": "Low",
+        "reason": "an operator rollback can drop the only record of a live party for a company stored as Failed"
+      },
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "accept",
+          "label": "Apply the suggestion: refuse rollback while any row is not Off",
+          "attributes": [
+            {
+              "label": "Touches",
+              "value": "rollback.sql"
+            }
+          ],
+          "blocks": [],
+          "outcome": "rollback throws unless every row is Off"
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "attributes": [],
+          "blocks": [],
+          "dispute": true
+        }
+      ],
+      "recommendation": {
+        "option": "accept",
+        "reason": "Failed is stored when CreateParty succeeded but the follow-up status read threw or returned NotActive, and when an adopted party is NotActive, so Failed does not prove no party exists. Refusing on anything but Off costs an operator one deactivate (NotFound counts as success) before rolling back.",
+        "confidence": "high",
+        "sources": [
+          "Sales Module/7c.Sales/ElectronicInvoicing/UnimazeElectronicInvoicingRegistration.cs:25-37",
+          "Sales Module/7c.Sales/Services/ElectronicInvoicingActivationService.cs:149-153",
+          "7c.Migrations/Migrations/Company/20261127_001_CreateSLSElectronicInvoicingActivations.rollback.sql:3"
+        ],
+        "unverified": []
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": {
+        "by": "agent",
+        "choice": "accept",
+        "note": "",
+        "status": "decided"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "Valid: Failed is also stored after Unimaze has created the party, when the follow-up status read throws or returns an unrecognised status (`UnimazeElectronicInvoicingRegistration.cs:25-37`, caught at `ElectronicInvoicingActivationService.cs:149-153`), so the rollback's `IN (1, 2)` guard can drop the only local trace of a live party. Refusing any row that is not Off (`<> 0`) costs an operator one switch-off first."
+        },
+        {
+          "form": "diff",
+          "file": "7c.Migrations/Migrations/Company/20261127_001_CreateSLSElectronicInvoicingActivations.rollback.sql",
+          "note": "Copilot's suggestion",
+          "code": "@@ -3,4 +3,4 @@\n-    IF EXISTS (SELECT 1 FROM [{{SCHEMA}}].[SLSElectronicInvoicingActivations] WITH (TABLOCKX) WHERE [Status] IN (1, 2))\n+    IF EXISTS (SELECT 1 FROM [{{SCHEMA}}].[SLSElectronicInvoicingActivations] WITH (TABLOCKX) WHERE [Status] <> 0)\n     BEGIN\n-        THROW 50000, N'[{{SCHEMA}}].[SLSElectronicInvoicingActivations] holds a Pending or Active activation and is not dropped, because the company would lose its record of being registered. Deactivate it deliberately before rolling back.', 1;\n+        THROW 50000, N'[{{SCHEMA}}].[SLSElectronicInvoicingActivations] is not Off and is not dropped, because the company may still be registered. Deactivate it deliberately before rolling back.', 1;"
+        }
+      ]
+    }
+  ]
+}

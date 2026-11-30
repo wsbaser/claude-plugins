@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-88-estimates", "title": "PR #88 \"Recalculate estimate totals on save\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Log message says Retrying when the save gives up",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "1 line" } ],
+      "explanation": [
+        { "form": "prose", "text": "The log line at `src/Estimates.Api/Persistence/RetryPolicy.cs:31` runs only on the third and last failed attempt, immediately before the `throw` that ends the save, so \"Retrying save of estimate\" announces a retry that never happens; the real retry path already logs \"retrying\" at line 35." }
+      ],
+      "stakes": {"level": "Low", "reason": "the log misleads whoever reads it"}, "mode": "buttons",
+      "options": [
+        { "id": "accept", "label": "Change the text to \"Giving up after 3 attempts\"", "attributes": [] },
+        { "id": "reject", "label": "Leave it", "attributes": [], "dispute": true }
+      ],
+      "recommendation": { "option": "accept", "reason": "The message describes the opposite of what the code does after the last attempt.", "confidence": "high", "sources": ["src/Estimates.Api/Persistence/RetryPolicy.cs:31"], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "accept", "note": "", "status": "decided" }
+    },
+    {
+      "id": "2",
+      "title": "Two saves of the same estimate can lose an update to the total",
+      "round": 1,
+      "kind": "concurrency",
+      "needsOwner": true,
+      "needsOwnerReason": "costly to reverse: the fix changes the save contract the frontend relies on",
+      "origin": null,
+      "attributes": [ { "label": "Severity", "value": "High" }, { "label": "Confidence", "value": "Medium" } ],
+      "explanation": [
+        { "form": "prose", "text": "When two requests save the same estimate at the same time, the one that commits second silently erases the other's changes, lines and total alike, and both callers are told their save succeeded. `SaveAsync` (`src/Estimates.Api/Services/EstimateService.cs:67`) reads the whole estimate at line 74, replaces every stored line with what that request's screen held (the PUT sends every line on screen, per the comment at line 66), recomputes `Total` in memory from those lines (`src/Estimates.Api/Domain/Estimate.cs:22`; `Total` is a stored column, line 18), and commits at line 92 with a plain UPDATE on the id: no concurrency token, as the comment at lines 90-91 says. Nothing in that write notices that another request changed the row between the read and the commit. Checked by reading the code, not by running two concurrent saves." },
+        { "form": "code", "file": "src/Estimates.Api/Services/EstimateService.cs", "start": 73, "highlight": [74, 81, 87, 92], "note": "last write wins", "code": "            // Read the estimate as it is in the database at this moment.\n            var estimate = await _db.Estimates.Include(e => e.Lines).SingleOrDefaultAsync(e => e.Id == id, token);\n            if (estimate is null)\n            {\n                return;\n            }\n\n            // Replace the lines with the ones the frontend sent.\n            estimate.Lines.Clear();\n            foreach (var line in request.Lines)\n            {\n                estimate.Lines.Add(new EstimateLine { Id = line.Id ?? Guid.NewGuid(), EstimateId = estimate.Id, Description = line.Description, Quantity = line.Quantity, UnitPrice = line.UnitPrice });\n            }\n\n            estimate.RecalculateTotal();\n            estimate.UpdatedAt = DateTime.UtcNow;\n\n            // UPDATE ... WHERE Id = @id. Estimate has no concurrency token, so the row is written\n            // whatever another request saved since the read above.\n            await _db.SaveChangesAsync(token);" },
+        { "form": "timeline", "caption": "Today: Request A adds a 600.00 line while Request B edits a price; B commits second and A's line vanishes", "lanes": ["Request A", "Request B", "Database row"], "events": [
+          { "lane": 0, "at": 1, "label": "reads 3 lines, Total 1,250.00 (line 74)" },
+          { "lane": 1, "at": 1, "label": "reads the same 3 lines, Total 1,250.00" },
+          { "lane": 0, "at": 2, "label": "writes 4 lines, Total 1,850.00 (line 92)" },
+          { "lane": 2, "at": 3, "label": "4 lines, Total 1,850.00" },
+          { "lane": 1, "at": 4, "label": "clears and rewrites from its stale 3 lines (line 81)", "bad": true },
+          { "lane": 2, "at": 5, "label": "3 lines, Total 1,310.00 - A's line gone" }
+        ], "result": "A's line and its 600.00 are lost; both callers saw success" }
+      ],
+      "stakes": {"level": "High", "reason": "one of two concurrent saves silently loses its change to the total"}, "mode": "radio",
+      "options": [
+        { "id": "A", "label": "Optimistic concurrency: add a RowVersion to Estimate and return 409 on conflict", "attributes": [ { "label": "Effort", "value": "1 day" }, { "label": "Frontend change", "value": "handle 409, reload and reapply" } ], "blocks": [
+          { "form": "prose", "text": "A `RowVersion` concurrency token on `Estimate` (`src/Estimates.Api/Domain/Estimate.cs:18` is where the row's columns live) makes the save optimistic: the UPDATE carries `AND RowVersion = <the value read at line 74>`, so a save working from a stale read updates zero rows and surfaces as a 409 instead of overwriting. The reload-and-reapply after the 409 is behaviour the frontend must add; it is not in the files read here." },
+          { "form": "timeline", "caption": "Option A, same ordering: B's stale write fails the RowVersion check, gets a 409, reloads and reapplies", "lanes": ["Request A", "Request B", "Database row"], "events": [
+            { "lane": 0, "at": 1, "label": "reads 3 lines, RowVersion 7" },
+            { "lane": 1, "at": 1, "label": "reads 3 lines, RowVersion 7" },
+            { "lane": 0, "at": 2, "label": "UPDATE where RowVersion = 7: 1 row; RowVersion becomes 8" },
+            { "lane": 2, "at": 3, "label": "4 lines, Total 1,850.00, RowVersion 8" },
+            { "lane": 1, "at": 4, "label": "UPDATE where RowVersion = 7: 0 rows; API returns 409" },
+            { "lane": 1, "at": 5, "label": "reloads A's 4 lines (RowVersion 8), reapplies its price edit, saves" },
+            { "lane": 2, "at": 6, "label": "4 lines, Total 1,910.00, RowVersion 9" }
+          ], "result": "both changes kept: 4 lines, Total 1,910.00" }
+        ] },
+        { "id": "B", "label": "Recalculate the total in SQL inside the save transaction", "attributes": [ { "label": "Effort", "value": "half a day" }, { "label": "Frontend change", "value": "none" } ], "blocks": [
+          { "form": "prose", "text": "The save keeps its current shape, but `Total` is computed by SQL from the rows actually in the table, inside the save transaction, so the stored total can no longer disagree with the stored lines. The replace at `src/Estimates.Api/Services/EstimateService.cs:81` still runs against a stale read, so the second save still deletes the first save's line changes; only the total stays consistent with whatever lines survive." },
+          { "form": "timeline", "caption": "Option B, same ordering: SQL keeps Total true to the stored rows, but B's replace still deletes A's line", "lanes": ["Request A", "Request B", "Database row"], "events": [
+            { "lane": 0, "at": 1, "label": "reads 3 lines" },
+            { "lane": 1, "at": 1, "label": "reads the same 3 lines" },
+            { "lane": 0, "at": 2, "label": "writes 4 lines; SQL recomputes Total in the transaction" },
+            { "lane": 2, "at": 3, "label": "4 lines, Total 1,850.00" },
+            { "lane": 1, "at": 4, "label": "clears and rewrites its stale 3 lines (line 81 unchanged)", "bad": true },
+            { "lane": 2, "at": 5, "label": "3 lines, Total 1,310.00 - consistent with its rows, A's line still gone" }
+          ], "result": "Total matches the stored lines, but A's line is still lost" }
+        ] }
+      ],
+      "recommendation": { "option": "A", "reason": "B fixes the total but still lets the second save overwrite the first save's line edits; A stops both.", "confidence": "medium", "sources": ["src/Estimates.Api/Services/EstimateService.cs:74", "src/Estimates.Api/Services/EstimateService.cs:92", "src/Estimates.Api/Domain/Estimate.cs:18"], "unverified": ["The frontend's retry behaviour after a 409 was read in the code, not run."] },
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    },
+    {
+      "id": "3",
+      "title": "What a user without estimate permission sees on the estimate page",
+      "round": 1,
+      "kind": "UI/UX",
+      "needsOwner": true,
+      "needsOwnerReason": "a product decision only the owner can make",
+      "origin": null,
+      "attributes": [ { "label": "Reversibility", "value": "easy" } ],
+      "explanation": [
+        { "form": "prose", "text": "Today the user gets a dead end dressed as an outage. The `estimates/:estimateId` route has no `RequirePermission` wrapper (`src/Estimates.Web/src/routes/AppRoutes.tsx:88`; the existing wrapper silently redirects to \"/\" with no message, per the comment at lines 19-21), so the page loads for everyone and relies on the API's 403. That 403 lands in the error branch at `src/Estimates.Web/src/pages/EstimatePage.tsx:17`, which does not read the status code (line 19) and shows the same screen for 403, 404 and a network failure: the message at line 23 plus a Retry that, for a permission failure, can never succeed." },
+        { "form": "code", "file": "src/Estimates.Web/src/pages/EstimatePage.tsx", "start": 17, "highlight": [19, 23], "note": "403 is indistinguishable from an outage", "code": "  if (error) {\n    // Every failure lands here: 404, 403 (no estimate permission) and network errors\n    // show the same panel. The status code is not read.\n    return (\n      <>\n        <PageHeader title=\"Estimate\" />\n        <ErrorPanel message=\"Something went wrong while loading this estimate.\" onRetry={refetch} />\n      </>\n    );\n  }" },
+        { "form": "ui-mockup", "screen": "Estimate page today, user without permission", "source": "src/Estimates.Web/src/pages/EstimatePage.tsx:23", "html": "<div style='font-family:var(--font-body);color:var(--fg);padding:16px;'><div style='font-size:18px;font-weight:600;margin-bottom:12px;'>Estimate</div><div style='border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--surface);max-width:440px;'><div style='font-size:13px;margin-bottom:12px;'>Something went wrong while loading this estimate.</div><button style='border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--fg);padding:6px 14px;font-size:13px;'>Retry</button></div></div>", "pins": [] },
+        { "form": "prose", "text": "Two facts bear on the choice. The page only holds the `estimateId` Guid from the URL (`src/Estimates.Web/src/pages/EstimatePage.tsx:10`), not the estimate number, so option B's panel can name the estimate only if the API returns the number alongside the 403 or a separate lookup is added; that work hides inside its one-day effort. And the estimates list that option A redirects to is itself an unguarded route (`src/Estimates.Web/src/routes/AppRoutes.tsx:80`), so whether that list renders anything for a user without estimate permission depends on the same permission model; the list page's code is not among the files read here, so that is unverified." }
+      ],
+      "stakes": {"level": "Medium", "reason": "a user without permission sees a confusing or leaking estimate page"}, "mode": "radio",
+      "options": [
+        { "id": "A", "label": "Redirect to the estimates list with a toast \"You do not have access to this estimate\"", "attributes": [ { "label": "Effort", "value": "2 hours" } ], "blocks": [
+          { "form": "ui-mockup", "screen": "After the redirect: estimates list with toast", "source": "src/Estimates.Api/Services/EstimateService.cs:39", "html": "<div style='font-family:var(--font-body);color:var(--fg);padding:16px;'><div style='font-size:18px;font-weight:600;margin-bottom:12px;'>Estimates <span aria-hidden='true' style='display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle;'>2</span></div><table style='width:100%;border-collapse:collapse;font-size:13px;'><thead><tr style='color:var(--muted);text-align:left;'><th style='padding:6px 8px;border-bottom:1px solid var(--line);'>Number</th><th style='padding:6px 8px;border-bottom:1px solid var(--line);'>Total</th><th style='padding:6px 8px;border-bottom:1px solid var(--line);'>Updated</th></tr></thead><tbody><tr><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>EST-1041</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>2,480.00</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>2026-11-28</td></tr><tr><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>EST-1038</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>960.00</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>2026-11-25</td></tr><tr><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>EST-1032</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>5,120.00</td><td style='padding:6px 8px;border-bottom:1px solid var(--line);'>2026-11-19</td></tr></tbody></table><div style='margin-top:16px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:10px 14px;font-size:13px;'>You do not have access to this estimate <span aria-hidden='true' style='display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;'>1</span></div></div>", "pins": [
+            { "n": 1, "text": "Toast after the redirect: the only explanation the user gets, and it disappears" },
+            { "n": 2, "text": "Nothing on the list names the estimate the shared link pointed at; the columns shown (Number, Total, Updated) come from the list query and DTO at src/Estimates.Api/Services/EstimateService.cs:39 and :16" }
+          ] }
+        ] },
+        { "id": "B", "label": "Show an in-page \"No access\" panel with the estimate number and a Request access button", "attributes": [ { "label": "Effort", "value": "1 day" } ], "blocks": [
+          { "form": "ui-mockup", "screen": "Estimate page: no-access panel", "source": "src/Estimates.Web/src/pages/EstimatePage.tsx:17", "html": "<div style='font-family:var(--font-body);color:var(--fg);padding:16px;'><div style='font-size:18px;font-weight:600;margin-bottom:12px;'>Estimate EST-1042 <span aria-hidden='true' style='display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle;'>1</span></div><div style='border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--surface);max-width:440px;'><div style='font-weight:600;margin-bottom:4px;'>No access</div><div style='font-size:13px;color:var(--muted);margin-bottom:12px;'>You do not have access to estimate EST-1042.</div><button style='border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--fg);padding:6px 14px;font-size:13px;'>Request access</button> <span aria-hidden='true' style='display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle;'>2</span></div></div>", "pins": [
+            { "n": 1, "text": "The estimate number stays on the page; the URL only carries the estimateId Guid (src/Estimates.Web/src/pages/EstimatePage.tsx:10), so the number must come back with the 403 or from a separate lookup" },
+            { "n": 2, "text": "Request access replaces the Retry button that could never succeed" }
+          ] }
+        ] }
+      ],
+      "recommendation": { "option": "B", "reason": "Users arrive from shared links; a redirect loses which estimate they were sent and why it failed.", "confidence": "medium", "sources": ["src/Estimates.Web/src/routes/AppRoutes.tsx:88", "src/Estimates.Web/src/pages/EstimatePage.tsx:23"], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    }
+  ]
+}

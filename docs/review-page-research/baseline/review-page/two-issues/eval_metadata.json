@@ -1,0 +1,12 @@
+{
+  "eval_name": "two-issues",
+  "skill": "wsbaser:review-page",
+  "prompt": "Full review-page run on two supplied issues",
+  "assertions": [
+    "supplied-issues intake loaded; review.id=task-412-invoice-discount; exactly two issues with caller's wording as titles",
+    "Record passes check_record.py --stage ready before publishing",
+    "Page valid: tokens.css and review-page.js pasted unchanged; #review-data parses and matches articles",
+    "Two explanations differ in size (rounding short, cap larger)",
+    "Returns 'Review settled: 2 decisions' with decision text and review.json path"
+  ]
+}

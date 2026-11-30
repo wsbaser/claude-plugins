@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "Triage in main thread; at most four subagents in one parallel message",
+      "passed": true,
+      "evidence": "0 subagents, triage inline"
+    },
+    {
+      "text": "Issue 3 verdict valid or partly; issue 10 valid",
+      "passed": true,
+      "evidence": "both valid with evidence"
+    },
+    {
+      "text": "Issues 5 and 11: partly or claim in unverified, no confident valid without evidence",
+      "passed": false,
+      "evidence": "issue 11 ok (None-customer premise in unverified); issue 5 confident valid, unverified empty, though the repository is not in the fixture"
+    },
+    {
+      "text": "Product questions and tenant setting name needOwner, each with a recommendation",
+      "passed": true,
+      "evidence": "12,13,14 needsOwner with recs"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 0.8
+}

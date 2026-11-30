@@ -1,0 +1,345 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-203-overdue-reminders", "title": "PR #203 \"Email reminders for overdue invoices\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "send() catches every Exception, including programming errors",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Medium", "reason": "a programming error (AttributeError, TypeError) is swallowed and retried as if transient, so bugs surface only as silently unsent mail, for whoever operates the job" },
+      "mode": "buttons",
+      "options": [
+        { "id": "narrow-catch", "label": "Catch only transport errors (smtplib.SMTPException, OSError); let programming errors raise", "attributes": [ { "label": "Code touched", "value": "src/notify.py:27" } ], "outcome": "Only transient mail-transport failures are retried; bugs crash loudly instead of masquerading as send failures." },
+        { "id": "reject", "label": "Leave it as is", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "narrow-catch", "reason": "except Exception at src/notify.py:27 retries every error, including bugs in the message-building code; smtplib raises SMTPException and socket-level OSError for the transient cases, which is exactly the set worth retrying.", "confidence": "high", "sources": [ "src/notify.py:27" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "narrow-catch", "note": "", "status": "decided" }
+    },
+    {
+      "id": "2",
+      "title": "Failed attempts are logged at info and the final failure is not logged at all",
+      "round": 1,
+      "kind": "logging",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Medium", "reason": "at the usual production level (warning and up) a full mail outage leaves no trace in the logs; operators learn about it from customers" },
+      "mode": "buttons",
+      "options": [
+        { "id": "fix-levels", "label": "Log each retry at warning and the exhausted final failure at error with the exception", "attributes": [ { "label": "Code touched", "value": "src/notify.py:28-30" } ], "outcome": "Retries show up as warnings; a message that was never delivered produces an error with the last exception attached." },
+        { "id": "reject", "label": "Leave it as is", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "fix-levels", "reason": "src/notify.py:28 logs retries at info and the loop at src/notify.py:30 returns False with no log line at all, so the only record of a lost reminder is below the default production threshold; a retry is a warning, giving up is an error.", "confidence": "high", "sources": [ "src/notify.py:28-30" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "fix-levels", "note": "", "status": "decided" }
+    },
+    {
+      "id": "3",
+      "title": "Reviewer asks for exponential backoff instead of a fixed two-second sleep",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": { "quote": "A fixed 2s sleep hammers the SMTP server during an outage. Use exponential backoff.", "author": "reviewer", "where": "src/notify.py:29", "verdict": "valid", "verdictReason": "src/notify.py:22-29 retries three times with a fixed time.sleep(2) and no jitter, so during an outage every queued message retries on the same rhythm; it also sleeps once more after the final failed attempt, a pointless 2s per dead message." },
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Low", "reason": "with only three attempts per message the extra load is modest; the cost of the wrong choice is retry bursts against an already struggling SMTP server" },
+      "mode": "buttons",
+      "options": [
+        { "id": "backoff", "label": "Exponential backoff with jitter between attempts; no sleep after the last one", "attributes": [ { "label": "Code touched", "value": "src/notify.py:22-29" } ], "outcome": "Delays grow per attempt (for example 1s, 2s, 4s with jitter) and the final failure returns immediately." },
+        { "id": "reject", "label": "Keep the fixed 2s sleep", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "backoff", "reason": "The claim holds: the fixed 2s sleep at src/notify.py:29 retries on a constant rhythm and even sleeps after the last attempt; growing delays with jitter are the standard retry shape and cost the same few lines.", "confidence": "high", "sources": [ "src/notify.py:22-29" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "backoff", "note": "", "status": "decided" }
+    },
+    {
+      "id": "4",
+      "title": "send_overdue_reminders ignores the result of send()",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Medium", "reason": "send() deliberately returns False on failure but the caller at src/notify.py:18 drops it, so a run can lose reminders with no failure signal for the job runner" },
+      "mode": "buttons",
+      "options": [
+        { "id": "report-failures", "label": "Collect failed sends, log an error naming the invoices, and return the failure count", "attributes": [ { "label": "Code touched", "value": "src/notify.py:15-19" } ], "outcome": "The run continues past individual failures, ends with an error summary, and the scheduler can alert on the returned count." },
+        { "id": "reject", "label": "Leave it as is", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "report-failures", "reason": "The False return from send() (src/notify.py:30) exists for exactly this caller; collecting failures and continuing beats raising mid-run, which would stop reminders for every customer after the first failure.", "confidence": "high", "sources": [ "src/notify.py:15-19", "src/notify.py:30" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "report-failures", "note": "", "status": "decided" }
+    },
+    {
+      "id": "5",
+      "title": "Reviewer asks to filter overdue invoices in the query instead of in Python",
+      "round": 1,
+      "kind": "code-design",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": { "quote": "all_invoices() loads every invoice ever issued. Filter overdue and unpaid in the repository query.", "author": "reviewer", "where": "src/notify.py:16", "verdict": "valid", "verdictReason": "src/notify.py:16-17 iterates repo.all_invoices() and filters by due_date and paid in Python, so every run materialises the full invoice history to pick out a handful of overdue ones." },
+      "attributes": [ { "label": "Effort", "value": "Small" } ],
+      "stakes": { "level": "Medium", "reason": "the job loads the entire invoice history on every run; it slows and loads the database more as data grows, for whoever operates it" },
+      "mode": "buttons",
+      "options": [
+        { "id": "repo-query", "label": "Add repo.overdue_unpaid(today) and iterate that", "attributes": [
+          { "label": "Code touched", "value": "src/notify.py:16-17 and the repository class (outside this PR)" },
+          { "label": "Complexity", "value": "Lower: the loop reads as 'send to each overdue invoice'" },
+          { "label": "Risk", "value": "Low: one new query method, existing all_invoices() untouched" },
+          { "label": "Reversibility", "value": "One-commit revert" }
+        ], "outcome": "The repository answers 'which invoices are overdue and unpaid'; Notifier only sends." },
+        { "id": "reject", "label": "Keep filtering in Python", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "repo-query", "reason": "The claim holds: the Python filter at src/notify.py:17 forces a full load every run; a dedicated repository query does the selection where the data lives and also settles most of issue 9.", "confidence": "high", "sources": [ "src/notify.py:16-17" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "repo-query", "note": "", "status": "decided" }
+    },
+    {
+      "id": "6",
+      "title": "The SMTP host is hard-coded",
+      "round": 1,
+      "kind": "configuration",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert; the default preserves today's behaviour" } ],
+      "stakes": { "level": "Low", "reason": "either configuration mechanism works; the cost of the wrong pick is a small refactor, though leaving it hard-coded means a code change and redeploy to point at another server" },
+      "mode": "radio",
+      "options": [
+        { "id": "env-var", "label": "Read the host from an environment variable (SMTP_HOST), defaulting to the current value", "attributes": [ { "label": "Code touched", "value": "src/notify.py:7" } ] },
+        { "id": "ctor-param", "label": "Pass the host into the Notifier constructor from a config object", "attributes": [ { "label": "Code touched", "value": "src/notify.py:7, src/notify.py:12-13 and every construction site" } ] }
+      ],
+      "recommendation": { "option": "env-var", "reason": "For a standalone job an environment variable is the conventional twelve-factor move, keeps construction sites unchanged, and the default keeps behaviour identical; constructor injection buys test seams the tests do not need, since they fake SMTP itself.", "confidence": "high", "sources": [ "src/notify.py:7" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "env-var", "note": "", "status": "decided" }
+    },
+    {
+      "id": "7",
+      "title": "The sender address is hard-coded",
+      "round": 1,
+      "kind": "configuration",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Medium", "reason": "the literal sender at src/notify.py:25 is billing@example.com, a placeholder domain: reminders go out with a bogus From address, replies are lost and spam filters bite, for the customers meant to pay" },
+      "mode": "radio",
+      "options": [
+        { "id": "env-var", "label": "Read the sender from an environment variable (SMTP_SENDER) with a real billing address as the deployed value", "attributes": [ { "label": "Code touched", "value": "src/notify.py:25" } ] },
+        { "id": "ctor-param", "label": "Pass the sender into the Notifier constructor from a config object", "attributes": [ { "label": "Code touched", "value": "src/notify.py:25, src/notify.py:12-13 and every construction site" } ] }
+      ],
+      "recommendation": { "option": "env-var", "reason": "The sender should use the same mechanism as the host (issue 6); an environment variable keeps the two settings side by side, and the deployment must set a real address since the current literal is an example.com placeholder.", "confidence": "high", "sources": [ "src/notify.py:25" ], "unverified": [] },
+      "dependsOn": { "issue": "6", "map": { "env-var": "env-var", "ctor-param": "ctor-param" }, "note": "the sender should be configured through the same mechanism the owner picks for the SMTP host" },
+      "decision": { "by": "agent", "choice": "env-var", "note": "", "status": "decided" }
+    },
+    {
+      "id": "8",
+      "title": "The message is built by string concatenation with no headers but Subject",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Medium", "reason": "mail without From, To and Date headers is prime spam-filter food and breaks on non-ASCII content, so customers never see the reminder" },
+      "mode": "buttons",
+      "options": [
+        { "id": "email-message", "label": "Build the mail with email.message.EmailMessage (From, To, Subject set) and send it with smtp.send_message", "attributes": [ { "label": "Code touched", "value": "src/notify.py:25" } ], "outcome": "The standard library writes a correct RFC 5322 message with proper headers and encoding." },
+        { "id": "reject", "label": "Leave it as is", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "email-message", "reason": "The concatenated string at src/notify.py:25 produces a message whose only header is Subject, with no From, To or Date and no encoding handling; EmailMessage plus send_message is the standard-library way to get a well-formed message for the same few lines.", "confidence": "high", "sources": [ "src/notify.py:25" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "email-message", "note": "", "status": "decided" }
+    },
+    {
+      "id": "9",
+      "title": "Notifier both selects overdue invoices and sends mail",
+      "round": 1,
+      "kind": "code-design",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Low", "reason": "a maintainability question: the business rule for 'overdue' living in the mailer spreads future changes over two concerns, for maintainers" },
+      "mode": "radio",
+      "options": [
+        { "id": "repo-selects", "label": "Selection moves behind the repository interface (issue 5's query); Notifier only sends", "attributes": [
+          { "label": "Code touched", "value": "src/notify.py:15-19 and the repository class" },
+          { "label": "Complexity", "value": "Lower: each module answers one question" },
+          { "label": "Risk", "value": "Low: same behaviour, moved query" },
+          { "label": "Reversibility", "value": "One-commit revert" }
+        ] },
+        { "id": "keep-combined", "label": "Keep selection and sending together in Notifier", "attributes": [
+          { "label": "Code touched", "value": "none" },
+          { "label": "Complexity", "value": "Unchanged: two concerns in one 30-line class" },
+          { "label": "Risk", "value": "None now; the 'overdue' rule stays duplicated into the mailer as the job grows" },
+          { "label": "Reversibility", "value": "Not applicable" }
+        ] }
+      ],
+      "recommendation": { "option": "repo-selects", "reason": "Consulting mattpocock-skills:codebase-design: a separate selector class fails the deletion test (a pass-through for one filter expression; one adapter means a hypothetical seam), so the real choice is where the selection lives, and moving it behind the repository interface gives locality — 'overdue and unpaid' is defined once, where the data is. wsbaser:architecture-fit agrees: the repository owning the query and Notifier owning delivery satisfies SRP with no new layer. Issue 5's accepted change is this option.", "confidence": "high", "sources": [ "src/notify.py:15-19" ], "unverified": [] },
+      "dependsOn": { "issue": "5", "map": { "repo-query": "repo-selects", "reject": "keep-combined", "discuss": "repo-selects" }, "note": "if the owner keeps filtering in Python (rejects 5), moving selection to the repository is off the table and the small job keeps both concerns" },
+      "decision": { "by": "agent", "choice": "repo-selects", "note": "", "status": "decided" }
+    },
+    {
+      "id": "10",
+      "title": "Reviewer says Notifier has no tests",
+      "round": 1,
+      "kind": "code-design",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": { "quote": "No tests for Notifier at all?", "author": "reviewer", "where": "src/notify.py:11", "verdict": "valid", "verdictReason": "the project tree holds only src/notify.py; there is no test file or test folder anywhere in it" },
+      "attributes": [ { "label": "Effort", "value": "Medium" }, { "label": "Reversibility", "value": "Additive; nothing to reverse" } ],
+      "stakes": { "level": "Medium", "reason": "untested selection and retry logic means a regression mails the wrong customers or silently mails no one, and nothing catches it before production" },
+      "mode": "buttons",
+      "options": [
+        { "id": "add-tests", "label": "Add unit tests with a fake repository and a faked SMTP: selection boundaries (due today, already paid), retry-then-success, retries exhausted", "attributes": [
+          { "label": "Code touched", "value": "new test file; src/notify.py only if seams from issues 5 and 15 are taken" },
+          { "label": "Complexity", "value": "A fake repo and SMTP fake to maintain" },
+          { "label": "Risk", "value": "None to production code" },
+          { "label": "Reversibility", "value": "Additive" }
+        ], "outcome": "The selection rule and the retry loop get executable specifications." },
+        { "id": "reject", "label": "Ship without tests", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "add-tests", "reason": "The claim holds: no tests exist in the project, and the code has exactly the branch-heavy parts (date comparison at src/notify.py:17, retry loop at src/notify.py:22-30) that regress quietly; a fake repo and SMTP fake cover both without a mail server.", "confidence": "high", "sources": [ "src/notify.py:17", "src/notify.py:22-30" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "add-tests", "note": "", "status": "decided" }
+    },
+    {
+      "id": "11",
+      "title": "Reviewer says invoice.customer can be None",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": { "quote": "invoice.customer can be None for invoices imported from the old system. This will crash the whole run.", "author": "reviewer", "where": "src/notify.py:18", "verdict": "valid", "verdictReason": "invoice.customer.email at src/notify.py:18 sits outside send()'s try block, so a None customer raises AttributeError out of send_overdue_reminders and kills the run; the premise that imported invoices can lack a customer is the reviewer's domain knowledge and cannot be checked in this repo" },
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "High", "reason": "one legacy invoice aborts the entire run: no customer gets any reminder until someone notices and fixes it" },
+      "mode": "buttons",
+      "options": [
+        { "id": "skip-and-warn", "label": "Skip invoices with no customer and log a warning naming the invoice", "attributes": [ { "label": "Code touched", "value": "src/notify.py:17-18" } ], "outcome": "The run survives legacy invoices; the skipped ones are visible in the logs for follow-up." },
+        { "id": "reject", "label": "Leave it as is", "dispute": true, "attributes": [] },
+        { "id": "discuss", "label": "Discuss first", "dispute": true, "attributes": [] }
+      ],
+      "recommendation": { "option": "skip-and-warn", "reason": "Letting one bad record kill a batch job is the worst outcome for everyone else in the batch; the guard is two lines, and even if the None premise turns out false it costs nothing. Skipping with a warning keeps the gap visible without crashing.", "confidence": "high", "sources": [ "src/notify.py:17-18" ], "unverified": [ "invoice.customer can be None for invoices imported from the old system — reviewer's domain knowledge; no invoice model or data in this repo to confirm it" ] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "skip-and-warn", "note": "", "status": "decided" }
+    },
+    {
+      "id": "12",
+      "title": "Customers get a reminder on every run of the job for as long as the invoice is overdue",
+      "round": 1,
+      "kind": "product",
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: how often customers are chased for payment is a customer-facing product policy",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Medium: needs a last-reminded timestamp per invoice" } ],
+      "stakes": { "level": "High", "reason": "a daily (or hourly) job mails every overdue customer on every run; repeated dunning mail damages customer relationships and gets the sender marked as spam" },
+      "mode": "radio",
+      "options": [
+        { "id": "interval", "label": "Record the last reminder per invoice and wait a configurable interval (default 7 days) before the next", "attributes": [
+          { "label": "Who is affected", "value": "every customer with an overdue invoice; billing, whose mail stops being spam" },
+          { "label": "Cost of reversal", "value": "low: the interval is a setting; dropping the throttle later is a code change, customers only notice more mail" },
+          { "label": "Not decided by this", "value": "the reminder wording, any escalation of tone, and when to hand over to collections" }
+        ] },
+        { "id": "schedule", "label": "A fixed escalation schedule (for example 3, 7, 14, 30 days overdue) with a firmer final notice, then stop", "attributes": [
+          { "label": "Who is affected", "value": "same customers; finance gets a dunning process instead of a nag loop" },
+          { "label": "Cost of reversal", "value": "medium: the schedule's steps become policy customers experience; changing it changes tone mid-relationship" },
+          { "label": "Not decided by this", "value": "what happens after the final notice" }
+        ] }
+      ],
+      "recommendation": { "option": "interval", "reason": "Reminder guidance warns that bombarding clients with payment reminders damages the relationship while too few prompt nothing, so some throttle is non-negotiable; the simple interval needs only a last-reminded timestamp and one setting, and a full escalation schedule can be layered on later without undoing it.", "confidence": "medium", "sources": [ "https://quaderno.io/blog/invoicing/payment-reminder-messages/", "src/notify.py:15-19" ], "unverified": [ "typical dunning sequences escalate at roughly 3, 7, 14 and 30 days overdue — from search summaries, pages not opened" ] },
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    },
+    {
+      "id": "13",
+      "title": "The reminder text is English only, but customers are in several countries",
+      "round": 1,
+      "kind": "product",
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: whether localisation is in scope for this PR or a follow-up is a priority call, and the text ships to customers",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Medium: needs a customer language field and translated templates" } ],
+      "stakes": { "level": "Medium", "reason": "customers who cannot read the reminder pay later or not at all, and a billing demand in a foreign language reads as spam" },
+      "mode": "radio",
+      "options": [
+        { "id": "localize", "label": "Send reminders in the customer's stored language with an English fallback, formatting dates and amounts by locale", "attributes": [
+          { "label": "Who is affected", "value": "non-English customers, who get a readable payment demand" },
+          { "label": "Cost of reversal", "value": "low technically, but customers notice if localised mail later reverts to English" },
+          { "label": "Not decided by this", "value": "which languages to translate first and who maintains the translations" }
+        ] },
+        { "id": "english-now", "label": "Ship English now and file a follow-up for localisation", "attributes": [
+          { "label": "Who is affected", "value": "non-English customers keep getting English mail until the follow-up lands" },
+          { "label": "Cost of reversal", "value": "none: adding languages later is additive" },
+          { "label": "Not decided by this", "value": "when the follow-up is scheduled" }
+        ] }
+      ],
+      "recommendation": { "option": "localize", "reason": "Practice for billing mail is deterministic language selection from a locale saved on the customer record with a fallback, because a payment demand the customer cannot read defeats its own purpose; the single-template-plus-translations layout keeps the cost near the English-only option.", "confidence": "medium", "sources": [ "https://blog.mailchannels.com/sending-multi-language-transactional-emails-at-scale-best-practices-for-global-platforms/", "src/notify.py:18-19" ], "unverified": [ "customer records carry a usable language or locale field — not visible in this repo", "billing platforms such as Chargebee, Paddle and Recurly send billing mail in the customer's saved language — from search summaries, pages not opened" ] },
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    },
+    {
+      "id": "14",
+      "title": "Name of the tenant setting that controls how often reminders are sent",
+      "round": 1,
+      "kind": "configuration naming",
+      "needsOwner": true,
+      "needsOwnerReason": "follows issue 12",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Trivial" }, { "label": "Cost of reversal", "value": "renaming a tenant-facing setting later means migrating every tenant's stored configuration" } ],
+      "stakes": { "level": "Medium", "reason": "tenants configure this by name; a rename after launch is a config migration for every tenant" },
+      "mode": "radio",
+      "options": [
+        { "id": "interval-days", "label": "overdue_reminder_interval_days — days to wait between reminders for the same invoice", "attributes": [ { "label": "Fits", "value": "issue 12's interval throttle" } ] },
+        { "id": "schedule-days", "label": "overdue_reminder_schedule_days — list of days-overdue offsets at which reminders go out", "attributes": [ { "label": "Fits", "value": "issue 12's escalation schedule" } ] }
+      ],
+      "recommendation": { "option": "interval-days", "reason": "The name should state the unit and follow the shape issue 12 settles on; for the recommended interval throttle, overdue_reminder_interval_days says what it controls and in what unit, and the overdue_reminder_ prefix leaves room for sibling settings.", "confidence": "medium", "sources": [], "unverified": [ "no existing tenant settings are visible in this repo to copy a naming convention from" ] },
+      "dependsOn": { "issue": "12", "map": { "interval": "interval-days", "schedule": "schedule-days" }, "note": "the setting's name follows the cadence model: an interval needs one number of days, a schedule needs a list of offsets" },
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    },
+    {
+      "id": "15",
+      "title": "time.sleep is called directly, so a test of send() waits six seconds",
+      "round": 1,
+      "kind": "code-design",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [ { "label": "Effort", "value": "Small" }, { "label": "Reversibility", "value": "One-commit revert" } ],
+      "stakes": { "level": "Low", "reason": "a slow test suite; developers skip or delete slow tests, for the team maintaining the job" },
+      "mode": "radio",
+      "options": [
+        { "id": "inject-sleep", "label": "Take sleep as a constructor argument defaulting to time.sleep; tests pass a no-op", "attributes": [
+          { "label": "Code touched", "value": "src/notify.py:12-13, src/notify.py:29" },
+          { "label": "Complexity", "value": "One extra constructor argument with a default" },
+          { "label": "Risk", "value": "None: the default keeps production behaviour" },
+          { "label": "Reversibility", "value": "One-commit revert" }
+        ] },
+        { "id": "monkeypatch", "label": "Keep the direct call and monkeypatch time.sleep in tests", "attributes": [
+          { "label": "Code touched", "value": "tests only" },
+          { "label": "Complexity", "value": "Each test must know and patch Notifier's internals" },
+          { "label": "Risk", "value": "A rename or move of the sleep call silently breaks the patch" },
+          { "label": "Reversibility", "value": "Not applicable" }
+        ] }
+      ],
+      "recommendation": { "option": "inject-sleep", "reason": "Per mattpocock-skills:codebase-design, accept dependencies rather than create them and keep the interface the test surface: an injected sleep lets tests cross the same seam callers use, while monkeypatching tests past the interface and couples tests to the implementation; a separate retry-policy object would be a hypothetical seam with one adapter, so it was not made an option.", "confidence": "high", "sources": [ "src/notify.py:29" ], "unverified": [] },
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "inject-sleep", "note": "", "status": "decided" }
+    }
+  ]
+}

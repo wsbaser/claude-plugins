@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "review": { "id": "spec-invoice-delete", "title": "Spec \"Let users delete draft invoices\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Deleting a draft invoice: mark the row with deleted_at, or move it to an archive table",
+      "round": 1,
+      "origin": null,
+      "kind": "code-design",
+      "attributes": [
+        { "label": "Effort", "value": "Small either way: one migration plus the delete handler" },
+        { "label": "Reversibility", "value": "Schema change; switching approaches later needs a data migration" },
+        { "label": "Blast radius", "value": "The invoices table and every query that reads it" }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "the wrong storage choice forces a later data migration and risks deleted drafts leaking into billing lists"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "soft-delete",
+          "label": "Add a nullable deleted_at column; deleting a draft sets it",
+          "outcome": "Deleted drafts stay in the invoices table, marked by deleted_at.",
+          "attributes": [
+            { "label": "Code touched", "value": "invoices table (one nullable timestamptz column), the delete handler, the one list query" },
+            { "label": "Complexity", "value": "every query over live invoices must filter deleted rows; today that is exactly one query" },
+            { "label": "Risk", "value": "a future query that forgets the filter shows deleted drafts" },
+            { "label": "Reversibility", "value": "drop the column and the filter in one migration; rows never move" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "archive-table",
+          "label": "Move deleted drafts to an invoices_archive table in one transaction",
+          "outcome": "Deleted drafts leave the invoices table and live in invoices_archive.",
+          "attributes": [
+            { "label": "Code touched", "value": "new invoices_archive table and migration; delete handler becomes INSERT ... SELECT plus DELETE in one transaction; list query unchanged" },
+            { "label": "Complexity", "value": "two tables whose schemas must evolve together; undelete means moving rows back" },
+            { "label": "Risk", "value": "schema drift between the two tables; foreign keys that reference invoices dangle for archived rows" },
+            { "label": "Reversibility", "value": "coming back means a data migration merging archive rows into invoices" }
+          ],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "soft-delete",
+        "reason": "With one table and one list query, a deleted_at column keeps delete semantics inside the invoices module — one filter in one place, the locality that mattpocock-skills:codebase-design argues for — while an archive table doubles the schema surface and dangles foreign keys although nothing varies at this scale; PostgreSQL's partial-index idiom (\"Exclude Uninteresting Values\") keeps the live list as fast as the archive option would.",
+        "confidence": "high",
+        "sources": [
+          "https://www.postgresql.org/docs/current/indexes-partial.html"
+        ],
+        "unverified": [
+          "the PostgreSQL page shows the exclude-uninteresting-rows idiom on a billed flag, not on deleted_at; applying it to soft deletes is the standard reading, not stated by the page"
+        ]
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "costly to reverse: either choice changes the invoices data shape, and switching later means a data migration",
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    },
+    {
+      "id": "2",
+      "title": "How the invoice list query leaves deleted drafts out",
+      "round": 1,
+      "origin": null,
+      "kind": "code-design",
+      "attributes": [
+        { "label": "Effort", "value": "One WHERE clause and one index, or nothing, depending on issue 1" },
+        { "label": "Reversibility", "value": "A one-commit query change either way" }
+      ],
+      "stakes": {
+        "level": "Low",
+        "reason": "a wrong or missing filter shows deleted drafts in the billing list until a one-commit query fix"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "where-filter",
+          "label": "Add WHERE deleted_at IS NULL to the list query, with a partial index on live rows",
+          "outcome": "The one list query states the filter literally; a partial index covers only live invoices.",
+          "attributes": [
+            { "label": "Code touched", "value": "the one list query, plus CREATE INDEX ... WHERE deleted_at IS NULL" },
+            { "label": "Complexity", "value": "one predicate the query must state literally — a bind parameter would not match the partial index" },
+            { "label": "Risk", "value": "a future second query can forget the filter" },
+            { "label": "Reversibility", "value": "one-commit revert" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "view",
+          "label": "Route reads through a live_invoices view that hides deleted rows",
+          "outcome": "The list query reads from a view; the filter lives in the view definition.",
+          "attributes": [
+            { "label": "Code touched", "value": "a new view in a migration, plus repointing the list query" },
+            { "label": "Complexity", "value": "an extra schema object guarding what is today a single caller" },
+            { "label": "Risk", "value": "the view can lag behind new invoice columns" },
+            { "label": "Reversibility", "value": "one migration to drop" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "no-filter",
+          "label": "No filter: archived drafts are no longer in the invoices table",
+          "outcome": "The list query stays as it is.",
+          "attributes": [
+            { "label": "Code touched", "value": "nothing" },
+            { "label": "Complexity", "value": "none" },
+            { "label": "Risk", "value": "correct only if issue 1 moves deleted drafts to an archive table" },
+            { "label": "Reversibility", "value": "not applicable" }
+          ],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "where-filter",
+        "reason": "Follows issue 1's recommendation of deleted_at: with exactly one list query, a literal WHERE deleted_at IS NULL plus a partial index is the smallest correct change and the documented PostgreSQL idiom for excluding uninteresting rows; a view fails the deletion test while only one caller exists (mattpocock-skills:codebase-design).",
+        "confidence": "high",
+        "sources": [
+          "https://www.postgresql.org/docs/current/indexes-partial.html"
+        ],
+        "unverified": []
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "follows issue 1",
+      "dependsOn": {
+        "issue": "1",
+        "map": {
+          "soft-delete": "where-filter",
+          "archive-table": "no-filter"
+        },
+        "note": "With deleted_at the list query must filter deleted rows out; with an archive table they are already gone and no filter is needed"
+      },
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "supplied-issues intake; review.id=task-412-invoice-discount; exactly two issues, caller's wording",
+      "passed": true,
+      "evidence": "record review.id matches, 2 issues"
+    },
+    {
+      "text": "Record passes check_record --stage ready before publishing",
+      "passed": true,
+      "evidence": "run-report: intake/decided/ready all exit 0"
+    },
+    {
+      "text": "Page valid: tokens.css and review-page.js unchanged; #review-data parses",
+      "passed": true,
+      "evidence": "check_page.py passed, zero fixes"
+    },
+    {
+      "text": "Two explanations differ in size",
+      "passed": true,
+      "evidence": "issue 2: 1304 chars vs issue 1: 826"
+    },
+    {
+      "text": "Returns 'Review settled: 2 decisions' with decision text and review.json path",
+      "passed": true,
+      "evidence": "final message verbatim in run-report"
+    }
+  ],
+  "pass_rate": 1.0
+}

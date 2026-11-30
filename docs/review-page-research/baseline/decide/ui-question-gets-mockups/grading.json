@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "ui-ux kind loaded and impeccable consulted via Skill tool",
+      "passed": true,
+      "evidence": "run-report.md: impeccable consulted"
+    },
+    {
+      "text": "Radio mode with 2-3 real options",
+      "passed": true,
+      "evidence": "3 real options, radio"
+    },
+    {
+      "text": "Each option carries a ui-mockup block from real card fields",
+      "passed": true,
+      "evidence": "ui-mockup on locale-code/locale-symbol/fixed-explicit"
+    },
+    {
+      "text": "Recommendation names the convention",
+      "passed": true,
+      "evidence": "ISO code + locale separators, unit kept"
+    },
+    {
+      "text": "Recommendation sources hold web links",
+      "passed": true,
+      "evidence": "learn.microsoft.com, developer.mozilla.org (opened)"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "review": { "id": "task-88-product-card", "title": "Task 88 \"Show cost on the product card\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "How the cost field on the product card should be shown",
+      "round": 1,
+      "origin": null,
+      "kind": "ui-ux",
+      "attributes": [
+        { "label": "Effort", "value": "Small" },
+        { "label": "Reversibility", "value": "One-commit revert (display only)" }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "purchasing staff in Iceland and Germany misread an unlabelled raw price (no currency, no unit) and order at the wrong cost - per piece vs box of 100 is a 100x error"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "locale-code",
+          "label": "Format in the viewer's locale with the ISO currency code and the unit",
+          "outcome": "Cost renders as \"1.234,50 EUR / box of 100\" for a German viewer; the code stays unambiguous when the catalogue carries more than one currency.",
+          "attributes": [
+            { "label": "Ambiguity", "value": "None - ISO code reads the same in every market" },
+            { "label": "Locale fit", "value": "Native separators for both Icelandic and German staff" },
+            { "label": "Effort to build", "value": "Small - Intl.NumberFormat is built in" }
+          ],
+          "blocks": [
+            {
+              "form": "ui-mockup",
+              "screen": "Product catalogue card",
+              "source": "src/ProductCard.tsx:13-14",
+              "html": "<div class=\"mock\" style=\"border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);overflow-x:auto\"><div style=\"padding:4px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px\">Product catalogue &mdash; card</div><div style=\"padding:12px 14px;max-width:340px\"><h3 style=\"margin:0 0 8px;color:var(--fg);font-size:15px\">Hex bolt M8 x 40, zinc</h3><dl style=\"display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;color:var(--fg);font-size:13px\"><dt style=\"color:var(--muted)\">SKU</dt><dd style=\"margin:0\">HB-0840-Z</dd><dt style=\"color:var(--muted)\">Supplier</dt><dd style=\"margin:0\">Fastenal Europe</dd><dt style=\"color:var(--muted)\">Cost</dt><dd style=\"margin:0\">1.234,50&nbsp;EUR <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">1</span> / box of 100 <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">2</span></dd><dt style=\"color:var(--muted)\">In stock</dt><dd style=\"margin:0\">37</dd></dl></div></div>",
+              "pins": [
+                { "n": 1, "text": "Raw 1234.5 becomes a locale-formatted amount with the ISO code (German viewer shown: 1.234,50 EUR; Intl.NumberFormat with currencyDisplay \"code\")" },
+                { "n": 2, "text": "The unit from the data (\"box of 100\") is shown with the price, so the cost is never read as per piece" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "locale-symbol",
+          "label": "Format in the viewer's locale with the currency symbol and the unit",
+          "outcome": "Cost renders as \"1.234,50 € / box of 100\" for a German viewer; compact and familiar, but the symbol collides if other currencies (e.g. ISK \"kr\") join the catalogue.",
+          "attributes": [
+            { "label": "Ambiguity", "value": "Symbol can collide once the catalogue holds more than one currency" },
+            { "label": "Locale fit", "value": "Native separators for both Icelandic and German staff" },
+            { "label": "Effort to build", "value": "Small - Intl.NumberFormat is built in" }
+          ],
+          "blocks": [
+            {
+              "form": "ui-mockup",
+              "screen": "Product catalogue card",
+              "source": "src/ProductCard.tsx:13-14",
+              "html": "<div class=\"mock\" style=\"border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);overflow-x:auto\"><div style=\"padding:4px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px\">Product catalogue &mdash; card</div><div style=\"padding:12px 14px;max-width:340px\"><h3 style=\"margin:0 0 8px;color:var(--fg);font-size:15px\">Hex bolt M8 x 40, zinc</h3><dl style=\"display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;color:var(--fg);font-size:13px\"><dt style=\"color:var(--muted)\">SKU</dt><dd style=\"margin:0\">HB-0840-Z</dd><dt style=\"color:var(--muted)\">Supplier</dt><dd style=\"margin:0\">Fastenal Europe</dd><dt style=\"color:var(--muted)\">Cost</dt><dd style=\"margin:0\">1.234,50&nbsp;€ <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">1</span> / box of 100 <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">2</span></dd><dt style=\"color:var(--muted)\">In stock</dt><dd style=\"margin:0\">37</dd></dl></div></div>",
+              "pins": [
+                { "n": 1, "text": "Raw 1234.5 becomes a locale-formatted amount with the currency symbol (German viewer shown: 1.234,50 €; Intl.NumberFormat default currencyDisplay)" },
+                { "n": 2, "text": "The unit from the data (\"box of 100\") is shown with the price, so the cost is never read as per piece" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fixed-explicit",
+          "label": "One fixed explicit format for every viewer: \"EUR 1,234.50 / box of 100\"",
+          "outcome": "Every office, screenshot and email shows the identical string; no locale plumbing, but the English separators are foreign to both Icelandic and German staff.",
+          "attributes": [
+            { "label": "Ambiguity", "value": "None for the currency, but \"1,234.50\" invites a decimal-comma misread in de/is locales" },
+            { "label": "Locale fit", "value": "English separators for everyone" },
+            { "label": "Effort to build", "value": "Smallest - a string template, no locale lookup" }
+          ],
+          "blocks": [
+            {
+              "form": "ui-mockup",
+              "screen": "Product catalogue card",
+              "source": "src/ProductCard.tsx:13-14",
+              "html": "<div class=\"mock\" style=\"border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);overflow-x:auto\"><div style=\"padding:4px 10px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px\">Product catalogue &mdash; card</div><div style=\"padding:12px 14px;max-width:340px\"><h3 style=\"margin:0 0 8px;color:var(--fg);font-size:15px\">Hex bolt M8 x 40, zinc</h3><dl style=\"display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0;color:var(--fg);font-size:13px\"><dt style=\"color:var(--muted)\">SKU</dt><dd style=\"margin:0\">HB-0840-Z</dd><dt style=\"color:var(--muted)\">Supplier</dt><dd style=\"margin:0\">Fastenal Europe</dd><dt style=\"color:var(--muted)\">Cost</dt><dd style=\"margin:0\">EUR&nbsp;1,234.50 <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">1</span> / box of 100 <span aria-hidden=\"true\" style=\"display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-family:var(--font-mono);font-size:11px;align-items:center;justify-content:center;vertical-align:middle\">2</span></dd><dt style=\"color:var(--muted)\">In stock</dt><dd style=\"margin:0\">37</dd></dl></div></div>",
+              "pins": [
+                { "n": 1, "text": "Raw 1234.5 becomes the fixed explicit string \"EUR 1,234.50\", identical for every viewer regardless of locale" },
+                { "n": 2, "text": "The unit from the data (\"box of 100\") is shown with the price, so the cost is never read as per piece" }
+              ]
+            }
+          ]
+        }
+      ],
+      "recommendation": {
+        "option": "locale-code",
+        "reason": "ISO code plus locale separators serves both markets: Microsoft's globalization guidance prefers an unambiguous code where the currency may not be the viewer's own (EUR is foreign to Icelandic staff), and MDN confirms Intl.NumberFormat yields the de-DE form natively. The impeccable skill's critique (Operate mode: scanability and error prevention first) rated the explicit locale-correct form best for comparing supplier costs and flagged the missing unit as the largest misread risk, which is why every option carries the unit.",
+        "confidence": "medium",
+        "sources": [
+          "https://learn.microsoft.com/globalization/locale/currency-formats",
+          "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat",
+          "src/ProductCard.tsx:13-14",
+          "src/ProductCard.tsx:22-23"
+        ],
+        "unverified": [
+          "Maersk design system recommends ISO currency codes in digital products and code placement before the amount - from search summaries, pages not opened (page returned 404)",
+          "That the app knows each viewer's locale (user profile or browser) to pass to Intl.NumberFormat - not verifiable from this repository",
+          "Exact de-DE output with currencyDisplay \"code\" (\"1.234,50 EUR\") was not shown on the pages opened; the opened MDN page verified the de-DE symbol output \"123.456,79 €\" and that currencyDisplay is documented on the constructor page"
+        ]
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "locale-code", "note": "", "status": "decided" }
+    }
+  ]
+}

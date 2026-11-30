@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "review": { "id": "spec-invoice-archive", "title": "Spec \"Archive paid invoices\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Path and verb of the new public endpoint that archives an invoice",
+      "round": 1,
+      "origin": null,
+      "kind": "code-design",
+      "attributes": [
+        { "label": "Effort", "value": "Small" },
+        { "label": "Blast radius", "value": "External: every customer integration that adopts the endpoint" }
+      ],
+      "stakes": {
+        "level": "High",
+        "reason": "the path and verb become part of the published Billing API v2; a wrong choice later means a breaking change and a migration message to every customer integration"
+      },
+      "mode": "radio",
+      "options": [
+        {
+          "id": "post-archive",
+          "label": "POST /v2/invoices/{id}/archive, matching the existing /send and /void action endpoints",
+          "outcome": "Archiving becomes a third action endpoint beside send and void",
+          "attributes": [
+            { "label": "Code touched", "value": "api/openapi-excerpt.yaml:6-16 (new path entry /v2/invoices/{id}/archive)" },
+            { "label": "Complexity", "value": "None added: callers reuse the action-endpoint idiom they already know from /send and /void" },
+            { "label": "Risk", "value": "Low: additive path, no existing operation changes" },
+            { "label": "Reversibility", "value": "Hard once shipped: removing or renaming a public path is a breaking change for integrations that adopted it" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "patch-status",
+          "label": "PATCH /v2/invoices/{id} with an archived/status field instead of a new path",
+          "outcome": "Archiving becomes a field update on the invoice resource",
+          "attributes": [
+            { "label": "Code touched", "value": "api/openapi-excerpt.yaml:12 (extend the existing patch operation)" },
+            { "label": "Complexity", "value": "Higher: PATCH is documented as updating a draft invoice, so it would need a second meaning and new invariants for paid invoices" },
+            { "label": "Risk", "value": "Medium: changes the contract of an existing operation that integrations already call" },
+            { "label": "Reversibility", "value": "Hard once shipped: narrowing PATCH back to drafts later breaks callers that archive through it" }
+          ],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "post-archive",
+        "reason": "The API already models invoice state transitions as POST action endpoints (/v2/invoices/{id}/send, /v2/invoices/{id}/void at api/openapi-excerpt.yaml:13-16), so POST /v2/invoices/{id}/archive is the convention-consistent choice; mattpocock-skills:codebase-design favours it because it adds the action at the existing seam with near-zero new interface for callers, while the PATCH option widens an operation whose documented invariant is draft-only updates (api/openapi-excerpt.yaml:12).",
+        "confidence": "high",
+        "sources": [
+          "api/openapi-excerpt.yaml:13-16",
+          "api/openapi-excerpt.yaml:12",
+          "api/openapi-excerpt.yaml:1"
+        ],
+        "unverified": []
+      },
+      "needsOwner": true,
+      "needsOwnerReason": "costly to reverse: adds a path to the public Billing API v2 that customer integrations will build on",
+      "dependsOn": null,
+      "decision": { "by": null, "choice": null, "note": "", "status": "undecided" }
+    }
+  ]
+}

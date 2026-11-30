@@ -1,0 +1,30 @@
+{
+  "expectations": [
+    {
+      "text": "origin.verdict=not-valid; verdictReason cites guard at src/orders.py:9-10",
+      "passed": true,
+      "evidence": "cites src/orders.py:9 guard"
+    },
+    {
+      "text": "Buttons mode, one real declining option, dispute options present",
+      "passed": true,
+      "evidence": "decline + do-anyway/discuss"
+    },
+    {
+      "text": "Recommendation reason reads as a reply to the reviewer",
+      "passed": true,
+      "evidence": "opens: 'The guard already exists at src/orders.py:9, two lines above this call'"
+    },
+    {
+      "text": "Decided by agent, needsOwner=false",
+      "passed": true,
+      "evidence": "record"
+    },
+    {
+      "text": "check_record.py --stage decided passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

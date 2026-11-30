@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "review": { "id": "task-412-invoice-discount", "title": "Task 412 \"Apply the customer discount to invoice totals\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "The discount is rounded with round() while every other amount uses to_cents",
+      "round": 1,
+      "origin": null,
+      "kind": "code fix",
+      "attributes": [
+        { "label": "Effort", "value": "One line" },
+        { "label": "Reversibility", "value": "One-commit revert" }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "half-cent discounts round differently from every other amount, so an invoice total can be a cent off for customers and accounting"
+      },
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "use-to-cents",
+          "label": "Round the discount with to_cents like every other amount",
+          "attributes": [
+            { "label": "Code touched", "value": "src/billing.py:24" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "use-to-cents",
+        "reason": "to_cents (src/billing.py:9-11) is the module's single rounding rule — its docstring says 'half up, the way every total in this module is rounded' — and line totals (src/billing.py:15), tax (src/billing.py:19) and the final total (src/billing.py:32) all go through it; calc at src/billing.py:24 is the only amount that bypasses it with round(), so half-cent discounts round on a different rule than everything else.",
+        "confidence": "high",
+        "sources": [
+          "src/billing.py:9-11",
+          "src/billing.py:15",
+          "src/billing.py:19",
+          "src/billing.py:24",
+          "src/billing.py:32"
+        ],
+        "unverified": [
+          "round() on a Decimal rounds half to even (Python built-in behaviour), which is why a half-cent discount differs from ROUND_HALF_UP; stated from language knowledge, not checked against Python docs this run"
+        ]
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "use-to-cents", "note": "", "status": "decided" }
+    },
+    {
+      "id": "2",
+      "title": "The discount function is named calc",
+      "round": 1,
+      "origin": null,
+      "kind": "code-design",
+      "attributes": [
+        { "label": "Effort", "value": "Small" },
+        { "label": "Blast radius", "value": "One internal caller (src/billing.py:31)" }
+      ],
+      "stakes": {
+        "level": "Low",
+        "reason": "the next reader has to open calc to learn it computes the discount; readability only, nothing breaks either way"
+      },
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "rename-compute-discount",
+          "label": "Rename calc to compute_discount",
+          "attributes": [
+            { "label": "Code touched", "value": "src/billing.py:22, src/billing.py:31" },
+            { "label": "Complexity", "value": "Lower — the name states what it computes, matching its siblings" },
+            { "label": "Risk", "value": "None beyond this file; no callers outside billing.py" },
+            { "label": "Reversibility", "value": "One-commit revert; module-private function" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "reject",
+          "label": "Keep the name calc",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "rename-compute-discount",
+        "reason": "Every sibling in the file is named compute_<what it computes> (compute_line_total at src/billing.py:14, compute_tax at src/billing.py:18, compute_invoice_total at src/billing.py:27); calc says nothing about discounts, and a project-wide search found its only caller at src/billing.py:31, so the rename costs nothing. An evident rename to the file's own convention, for which the code-design kind file says to skip the skill.",
+        "confidence": "high",
+        "sources": [
+          "src/billing.py:14",
+          "src/billing.py:18",
+          "src/billing.py:22",
+          "src/billing.py:27",
+          "src/billing.py:31"
+        ],
+        "unverified": []
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "rename-compute-discount", "note": "", "status": "decided" }
+    },
+    {
+      "id": "3",
+      "title": "billing.py imports datetime but never uses it",
+      "round": 1,
+      "origin": null,
+      "kind": "code cleanup",
+      "attributes": [
+        { "label": "Effort", "value": "One line" },
+        { "label": "Reversibility", "value": "One-commit revert" }
+      ],
+      "stakes": {
+        "level": "Low",
+        "reason": "a dead import suggests a date dependency that does not exist, misleading the next reader; nothing breaks either way"
+      },
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "remove-import",
+          "label": "Remove the unused datetime import",
+          "attributes": [
+            { "label": "Code touched", "value": "src/billing.py:2" }
+          ],
+          "blocks": []
+        },
+        {
+          "id": "reject",
+          "label": "Leave it as is",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "remove-import",
+        "reason": "from datetime import datetime at src/billing.py:2 is used nowhere: a search over the whole project root finds datetime only on that line (and in this record's issue titles). Removing a dead import changes no behaviour and is undone in one commit.",
+        "confidence": "high",
+        "sources": [
+          "src/billing.py:2"
+        ],
+        "unverified": []
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "remove-import", "note": "", "status": "decided" }
+    }
+  ]
+}

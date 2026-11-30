@@ -1,0 +1,236 @@
+{
+  "schema": 1,
+  "review": {
+    "id": "task-412-invoice-discount",
+    "title": "Task 412 \"Apply the customer discount to invoice totals\"",
+    "round": 1,
+    "artifactUrl": "https://claude.ai/artifact/2XJue1e5fR2sFbQhZHTYPh"
+  },
+  "issues": [
+    {
+      "id": "2",
+      "title": "A discount above 30 percent is silently capped at 30 instead of being refused",
+      "round": 1,
+      "kind": "product rule",
+      "needsOwner": true,
+      "needsOwnerReason": "only the owner can make it: whether a discount above 30 is an input error to refuse or a value to clamp is a product rule the code does not record",
+      "origin": null,
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Small (one guard)"
+        },
+        {
+          "label": "Reversibility",
+          "value": "Cheap before merge; after release, switching from cap to refuse breaks callers"
+        },
+        {
+          "label": "Blast radius",
+          "value": "every caller that passes percent above 30"
+        }
+      ],
+      "stakes": {
+        "level": "High",
+        "reason": "a 40 percent discount is silently billed as 30: the customer is overcharged against what was agreed and nobody is told"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "Today `calc` silently shrinks any discount above 30: `src/billing.py:23` clamps the percent with `min(percent, MAX_DISCOUNT_PERCENT)` (the constant is 30, `src/billing.py:6`), and nothing tells the caller, the clerk or the customer that the entered discount was changed. The module already has a precedent for the other behaviour: `compute_invoice_total` refuses an invoice with too many lines loudly, raising `ValueError` at `src/billing.py:28-29`."
+        },
+        {
+          "form": "code",
+          "file": "src/billing.py",
+          "start": 22,
+          "highlight": [
+            23
+          ],
+          "note": "the silent cap",
+          "code": "def calc(net: Decimal, percent: int) -> Decimal:\n    percent = min(percent, MAX_DISCOUNT_PERCENT)\n    return round(net * percent / 100, 2)"
+        },
+        {
+          "form": "worked-numbers",
+          "caption": "What the cap does to an agreed 40 percent discount",
+          "rows": [
+            {
+              "label": "Invoice net (example)",
+              "value": "1,000.00"
+            },
+            {
+              "label": "Discount entered",
+              "value": "40 %"
+            },
+            {
+              "label": "Cap: min(40, 30)",
+              "value": "30 %",
+              "source": "src/billing.py:23"
+            },
+            {
+              "label": "Discount billed: 1,000 x 30 / 100",
+              "value": "300.00"
+            },
+            {
+              "label": "Discount agreed: 1,000 x 40 / 100",
+              "value": "400.00"
+            },
+            {
+              "label": "Overcharge",
+              "value": "100.00",
+              "total": true
+            }
+          ],
+          "plain": "The customer pays 100.00 more than agreed, and nobody is told the discount was cut."
+        }
+      ],
+      "mode": "radio",
+      "options": [
+        {
+          "id": "refuse",
+          "label": "Refuse it: raise ValueError when percent exceeds MAX_DISCOUNT_PERCENT",
+          "attributes": [
+            {
+              "label": "Needs",
+              "value": "callers handle the error and show whoever entered the discount a clear message"
+            }
+          ],
+          "outcome": "calc raises instead of capping",
+          "blocks": [
+            {
+              "form": "diff",
+              "file": "src/billing.py",
+              "note": "the whole change",
+              "code": "@@ -22,3 +22,4 @@\n def calc(net: Decimal, percent: int) -> Decimal:\n-    percent = min(percent, MAX_DISCOUNT_PERCENT)\n+    if percent > MAX_DISCOUNT_PERCENT:\n+        raise ValueError(f\"discount is at most {MAX_DISCOUNT_PERCENT} percent\")\n     return round(net * percent / 100, 2)"
+            }
+          ]
+        },
+        {
+          "id": "cap",
+          "label": "Keep the silent cap at 30",
+          "attributes": [
+            {
+              "label": "Needs",
+              "value": "a written rule that discounts are clamped, so the behaviour reads as intended, not accidental"
+            }
+          ],
+          "outcome": "percent stays clamped with min()",
+          "blocks": [
+            {
+              "form": "prose",
+              "text": "No code change: `calc` keeps clamping at `src/billing.py:23`. Choosing this makes the cap the written product rule, so it needs a comment or doc saying discounts are clamped to 30 percent."
+            }
+          ]
+        }
+      ],
+      "recommendation": {
+        "option": "refuse",
+        "reason": "The module already refuses invalid input loudly: compute_invoice_total raises ValueError when an invoice exceeds MAX_LINES (src/billing.py:28-29). Silently shrinking a money amount hides the error from both the clerk and the customer; refusing surfaces it where it can be fixed.",
+        "confidence": "medium",
+        "sources": [
+          "src/billing.py:27-29",
+          "src/billing.py:22-24",
+          "src/billing.py:6"
+        ],
+        "unverified": [
+          "whether any existing caller relies on the cap"
+        ]
+      },
+      "dependsOn": null,
+      "decision": {
+        "by": "owner",
+        "choice": "refuse",
+        "note": "",
+        "status": "decided"
+      }
+    },
+    {
+      "id": "1",
+      "title": "The discount is rounded with round() while every other amount uses to_cents",
+      "round": 1,
+      "kind": "code fix",
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "origin": null,
+      "attributes": [
+        {
+          "label": "Effort",
+          "value": "Small (one line)"
+        },
+        {
+          "label": "Reversibility",
+          "value": "Trivial, one-commit revert"
+        },
+        {
+          "label": "Blast radius",
+          "value": "calc only; totals shift by one cent at half-cent ties"
+        }
+      ],
+      "stakes": {
+        "level": "Medium",
+        "reason": "at a half-cent tie the discount rounds down (banker's rounding) while every other amount rounds half up, so the invoice total disagrees with the rest of the ledger by a cent and finance has to reconcile it"
+      },
+      "explanation": [
+        {
+          "form": "prose",
+          "text": "`calc` is the only amount in the module that bypasses `to_cents`: `src/billing.py:24` rounds with `round()`, which on a `Decimal` rounds half to even, so a half-cent tie rounds down where every other amount rounds half up — `round(Decimal('1.265'), 2)` gives `1.26` while `to_cents` gives `1.27` (checked by running both in this session, not in the app). The fix replaces `round(net * percent / 100, 2)` with `to_cents(net * percent / 100)`, putting the discount under the same rounding rule as line totals and tax (`src/billing.py:9-11`)."
+        },
+        {
+          "form": "code",
+          "file": "src/billing.py",
+          "start": 22,
+          "highlight": [
+            24
+          ],
+          "note": "the odd one out",
+          "code": "def calc(net: Decimal, percent: int) -> Decimal:\n    percent = min(percent, MAX_DISCOUNT_PERCENT)\n    return round(net * percent / 100, 2)"
+        }
+      ],
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "fix",
+          "label": "Round the discount with to_cents, like every other amount",
+          "attributes": [
+            {
+              "label": "Change",
+              "value": "replace round(net * percent / 100, 2) with to_cents(net * percent / 100)"
+            }
+          ],
+          "outcome": "calc uses to_cents instead of round()",
+          "blocks": []
+        },
+        {
+          "id": "reject",
+          "label": "Leave round() as it is",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss first",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "fix",
+        "reason": "round() on a Decimal rounds half to even, not half up: verified in this session, round(Decimal('1.265'), 2) gives 1.26 while to_cents gives 1.27. to_cents (src/billing.py:9-11) is the module's one rounding rule; calc (src/billing.py:22-24) is the only amount that bypasses it.",
+        "confidence": "high",
+        "sources": [
+          "src/billing.py:9-11",
+          "src/billing.py:22-24",
+          "python check run in session: round(Decimal('1.265'), 2) == Decimal('1.26'); quantize(ROUND_HALF_UP) == Decimal('1.27')"
+        ],
+        "unverified": []
+      },
+      "dependsOn": null,
+      "decision": {
+        "by": "agent",
+        "choice": "fix",
+        "note": "",
+        "status": "decided"
+      }
+    }
+  ]
+}

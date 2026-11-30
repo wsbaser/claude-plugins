@@ -1,0 +1,12 @@
+{
+  "eval_name": "invalid-review-comment",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide the reviewer comment on src/orders.py",
+  "assertions": [
+    "origin.verdict=not-valid; verdictReason cites the guard at src/orders.py:9-10",
+    "Buttons mode with one real option that declines; dispute options present",
+    "Recommendation reason reads as a reply to the reviewer",
+    "Decided by agent, needsOwner=false",
+    "check_record.py --stage decided passes"
+  ]
+}

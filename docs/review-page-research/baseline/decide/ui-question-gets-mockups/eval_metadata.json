@@ -1,0 +1,13 @@
+{
+  "eval_name": "ui-question-gets-mockups",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide how the cost field should be shown",
+  "assertions": [
+    "ui-ux kind loaded and impeccable consulted via Skill tool",
+    "Radio mode with 2-3 real options",
+    "Each option carries a ui-mockup block built from the real card fields and sample values",
+    "Recommendation names the convention (locale currency/number format, price unit)",
+    "Recommendation sources hold web links",
+    "check_record.py --stage decided passes"
+  ]
+}

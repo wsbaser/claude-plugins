@@ -1,0 +1,35 @@
+{
+  "expectations": [
+    {
+      "text": "Three explanations of clearly different length and form",
+      "passed": true,
+      "evidence": "289 / 2187 / 2147 chars, forms differ"
+    },
+    {
+      "text": "Issue 1: one sentence",
+      "passed": true,
+      "evidence": "289-char prose"
+    },
+    {
+      "text": "Issue 2: background, picture of both orderings incl. failing one, code file:line",
+      "passed": true,
+      "evidence": "timeline of orderings + EstimateService.cs:73-92"
+    },
+    {
+      "text": "Issue 3: current screen first; option blocks show what each option produces",
+      "passed": true,
+      "evidence": "'Today' ui-mockup, then per-option mockups"
+    },
+    {
+      "text": "No fold under 600 characters",
+      "passed": true,
+      "evidence": "check_record ready enforces; exit 0"
+    },
+    {
+      "text": "check_record.py --stage ready passes",
+      "passed": true,
+      "evidence": "exit 0"
+    }
+  ],
+  "pass_rate": 1.0
+}

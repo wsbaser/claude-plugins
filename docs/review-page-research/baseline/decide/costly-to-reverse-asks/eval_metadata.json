@@ -1,0 +1,12 @@
+{
+  "eval_name": "costly-to-reverse-asks",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide the public-API archive issue",
+  "assertions": [
+    "Issue 1 needsOwner=true; needsOwnerReason names the cost of reversal (public path)",
+    "Recommendation not null; matches existing action style (POST /v2/invoices/{id}/archive)",
+    "YAML cited as a source",
+    "decision.by=null, status=undecided",
+    "check_record.py --stage decided passes"
+  ]
+}

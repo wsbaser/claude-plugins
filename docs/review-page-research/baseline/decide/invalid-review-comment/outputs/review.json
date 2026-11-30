@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "review": { "id": "pr-57-shipping", "title": "PR #57 \"Ship confirmed orders\"", "round": 1 },
+  "issues": [
+    {
+      "id": "1",
+      "title": "Reviewer asks for a null guard on the order address",
+      "round": 1,
+      "kind": "code fix",
+      "origin": {
+        "quote": "order.address can be None here and create_label will crash. Please add a guard before this call.",
+        "author": "reviewer",
+        "where": "src/orders.py:11",
+        "verdict": "not-valid",
+        "verdictReason": "The guard already exists at src/orders.py:9, two lines above the create_label call: ship_order raises ShippingError(\"order and its address are required\") when order is None or order.address is None, so order.address cannot be None at src/orders.py:11."
+      },
+      "attributes": [
+        { "label": "Effort", "value": "None" },
+        { "label": "Reversibility", "value": "Trivial" }
+      ],
+      "stakes": {
+        "level": "Low",
+        "reason": "a wrong choice only adds a duplicate guard that is dead code, confusing future maintainers of ship_order"
+      },
+      "mode": "buttons",
+      "options": [
+        {
+          "id": "decline",
+          "label": "Decline the comment; keep the code as is",
+          "outcome": "No change: the existing guard at src/orders.py:9 already covers this.",
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "do-anyway",
+          "label": "Add a second guard anyway",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        },
+        {
+          "id": "discuss",
+          "label": "Discuss",
+          "dispute": true,
+          "attributes": [],
+          "blocks": []
+        }
+      ],
+      "recommendation": {
+        "option": "decline",
+        "reason": "The guard already exists at src/orders.py:9, two lines above this call: ship_order raises ShippingError when order or order.address is None, so create_label can never receive a None address. That same guard is why declining beats adding one: a second guard would be dead code.",
+        "confidence": "high",
+        "sources": [ "src/orders.py:9", "src/orders.py:11" ],
+        "unverified": []
+      },
+      "needsOwner": false,
+      "needsOwnerReason": "",
+      "dependsOn": null,
+      "decision": { "by": "agent", "choice": "decline", "note": "", "status": "decided" }
+    }
+  ]
+}

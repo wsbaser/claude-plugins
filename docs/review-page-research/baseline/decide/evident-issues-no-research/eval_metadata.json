@@ -1,0 +1,14 @@
+{
+  "eval_name": "evident-issues-no-research",
+  "skill": "wsbaser:decide",
+  "prompt": "Decide all three issues in the evident-issues fixture",
+  "assertions": [
+    "All three issues decided by agent (decision.by=agent, status=decided), none needsOwner",
+    "Issue 1 recommends rounding with to_cents (not round())",
+    "Issue 2 recommends compute_* rename; issue 3 recommends removing the import",
+    "Each issue: buttons mode, one real option, dispute options present",
+    "Sources are src/billing.py:line references",
+    "No web search and no subagent used",
+    "check_record.py --stage decided passes"
+  ]
+}

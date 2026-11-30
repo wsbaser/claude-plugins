@@ -1,0 +1,1097 @@
+<title>Task 412 Decisions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --page: #f5f7fb;
+  --surface: #ffffff;
+  --fg: #1e293b;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --hover: #f1f5f9;
+  --chip: #eef2fb;
+  --navy: #26365c;
+  --accent: #3b4f85;
+  --accent-2: #637fc4;
+  --accent-soft: #edf2fe;
+  --btn: #4f6bb5;
+  --pass: #15803d;
+  --pass-soft: #ecfdf3;
+  --fail: #b91c1c;
+  --fail-soft: #fef2f2;
+  --skip: #64748b;
+  --skip-soft: #f1f5f9;
+  --warn: #b45309;
+  --warn-soft: #fffbeb;
+  --warn-line: #f0b46a;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0e1420;
+    --surface: #151d2c;
+    --fg: #e2e8f0;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --line: #243046;
+    --line-strong: #334158;
+    --hover: #1b2537;
+    --chip: #1d2840;
+    --navy: #111a2e;
+    --accent: #a9bdf0;
+    --accent-2: #8aa3e6;
+    --accent-soft: #1c2740;
+    --btn: #4f6bb5;
+    --pass: #4ade80;
+    --pass-soft: #12261a;
+    --fail: #f87171;
+    --fail-soft: #2a1515;
+    --skip: #94a3b8;
+    --skip-soft: #1b2537;
+    --warn: #f2b056;
+    --warn-soft: #2a2113;
+    --warn-line: #8a6a3a;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e1420;
+  --surface: #151d2c;
+  --fg: #e2e8f0;
+  --muted: #94a3b8;
+  --faint: #64748b;
+  --line: #243046;
+  --line-strong: #334158;
+  --hover: #1b2537;
+  --chip: #1d2840;
+  --navy: #111a2e;
+  --accent: #a9bdf0;
+  --accent-2: #8aa3e6;
+  --accent-soft: #1c2740;
+  --btn: #4f6bb5;
+  --pass: #4ade80;
+  --pass-soft: #12261a;
+  --fail: #f87171;
+  --fail-soft: #2a1515;
+  --skip: #94a3b8;
+  --skip-soft: #1b2537;
+  --warn: #f2b056;
+  --warn-soft: #2a2113;
+  --warn-line: #8a6a3a;
+}
+</style>
+<style>
+/* Page styles. Everything below is written for this page; only the block above is pasted unchanged. */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--page);color:var(--fg);font:400 var(--fs-md)/1.55 var(--font-body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+::selection{background:var(--btn);color:#fff}
+:focus-visible{outline:2px solid var(--accent-2);outline-offset:2px;border-radius:4px}
+.col{max-width:1040px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:var(--fs-xl);line-height:1.3;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:var(--fs-lg);line-height:1.35;font-weight:600;margin:0;text-wrap:balance}
+p{margin:0;max-width:78ch}
+a{color:var(--accent);text-underline-offset:3px;overflow-wrap:anywhere}
+code{font-family:var(--font-mono);font-size:12.5px}
+:not(pre)>code{background:var(--chip);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+svg.i{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit}
+
+/* page head */
+.top{padding-block:32px 20px;display:grid;gap:8px}
+.top .sub{color:var(--muted);font-size:var(--fs-sm);max-width:none}
+.top .how{font-size:var(--fs-sm)}
+
+/* sticky bar */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:10;background:var(--surface);border-block:1px solid var(--line);box-shadow:0 4px 12px -8px color-mix(in srgb,var(--fg) 30%,transparent)}
+.bar .col{display:flex;align-items:center;gap:10px 12px;padding-block:10px;flex-wrap:wrap}
+.prog{display:grid;gap:2px;min-width:0}
+.prog b{font-size:var(--fs-md);font-weight:600;white-space:nowrap}
+.prog span{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
+.strip{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+.strip .sep{width:1px;height:22px;background:var(--line-strong);margin-inline:3px}
+.pill{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--fg);font:600 var(--fs-xs) var(--font-mono);text-decoration:none;transition:background .15s,border-color .15s}
+.pill:hover{background:var(--hover)}
+.pill svg.i{width:12px;height:12px}
+.pill[data-status="wait"]{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.pill[data-status="you"]{background:var(--pass-soft);color:var(--pass);border-color:var(--pass)}
+.pill[data-status="agent"]{background:var(--hover);color:var(--muted);border-color:var(--line)}
+.pill[data-status="over"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-2)}
+.pill[data-status="disputed"]{background:var(--fail-soft);color:var(--fail);border-color:var(--fail)}
+.pill[aria-current="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent-2)}
+.spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:7px;border-radius:8px;padding:7px 14px;font-size:var(--fs-sm);font-weight:600;cursor:pointer;border:1px solid transparent;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn.primary{background:var(--btn);color:#fff}
+.btn.primary:hover{background:color-mix(in srgb,var(--btn) 80%,var(--navy))}
+.btn.ghost{background:var(--surface);border-color:var(--line-strong);color:var(--fg);font-weight:500}
+.btn.ghost:hover{background:var(--hover)}
+.btn.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.btn.warn:hover{background:color-mix(in srgb,var(--warn-soft) 70%,var(--warn-line))}
+.done-msg{display:none;align-items:center;gap:6px;font-size:var(--fs-sm);font-weight:600;color:var(--pass)}
+body.all-done .done-msg{display:inline-flex}
+body.all-done .bar [data-next]{display:none}
+
+/* sections */
+main{padding-block:24px 40px;display:grid;gap:14px}
+.sec{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;margin-top:14px}
+.sec:first-child{margin-top:0}
+.sec h2{font-size:var(--fs-md);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.sec p{font-size:var(--fs-sm);color:var(--muted)}
+
+/* issue card */
+.issue{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 24px;display:grid;gap:16px;scroll-margin-top:96px;min-width:0;transition:border-color .2s,box-shadow .2s}
+.issue[data-status="wait"]{border-color:var(--warn-line);box-shadow:0 0 0 3px var(--warn-soft)}
+.issue[data-status="disputed"]{border-color:var(--fail)}
+.issue.flash{box-shadow:0 0 0 3px var(--accent-soft)}
+.issue.collapsed{padding-block:16px;gap:12px}
+.ih{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start}
+.num{min-width:28px;max-width:12ch;height:28px;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:8px;background:var(--navy);border:1px solid var(--line-strong);color:#fff;display:grid;place-items:center;font:500 var(--fs-sm) var(--font-mono)}
+.ihc{display:grid;gap:8px;min-width:0;padding-top:2px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.st,.stake,.conf,.newr{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);font-weight:600;line-height:20px;padding:0 9px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.st{display:none}
+.issue[data-status="wait"] .st.s-wait{display:inline-flex;background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+.issue[data-status="you"] .st.s-you{display:inline-flex;background:var(--pass-soft);color:var(--pass);border-color:var(--pass)}
+.issue[data-status="agent"] .st.s-agent{display:inline-flex;background:var(--hover);color:var(--muted);border-color:var(--line-strong)}
+.issue[data-status="over"] .st.s-over{display:inline-flex;background:var(--accent-soft);color:var(--accent);border-color:var(--accent-2)}
+.issue[data-status="disputed"] .st.s-disp{display:inline-flex;background:var(--fail-soft);color:var(--fail);border-color:var(--fail)}
+.stake.high{background:var(--fail-soft);color:var(--fail)}
+.stake.med{background:var(--warn-soft);color:var(--warn)}
+.stake.low{background:var(--hover);color:var(--muted)}
+.conf{font-weight:500;background:var(--hover);color:var(--muted)}
+.conf.medium{background:var(--warn-soft);color:var(--warn)}
+.newr{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-2)}
+.facts{font-size:var(--fs-sm);color:var(--muted);max-width:none}
+.facts b{color:var(--fg);font-weight:600}
+.facts .dot{margin-inline:6px;color:var(--faint)}
+.facts .where{font:400 var(--fs-xs) var(--font-mono);overflow-wrap:anywhere}
+.toggle{background:none;border:0;padding:4px 6px;margin:-2px -6px 0 0;border-radius:6px;cursor:pointer;color:var(--accent);font-size:var(--fs-sm);font-weight:500;display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+.toggle:hover{background:var(--hover)}
+.toggle svg{transition:transform .15s}
+.issue:not(.collapsed) .toggle svg{transform:rotate(90deg)}
+.toggle .t-open,.issue.collapsed .toggle .t-close{display:none}
+.issue.collapsed .toggle .t-open{display:inline}
+
+/* verdict line, shown only on a folded card */
+.verdict{display:none;gap:8px;align-items:baseline;font-size:var(--fs-sm);padding:10px 12px;border-radius:8px;background:var(--page);border:1px solid var(--line);min-width:0}
+.verdict .vk{font:600 var(--fs-xs) var(--font-mono);color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:0 6px;flex:none}
+.verdict .vt{min-width:0}
+.verdict .vo{color:var(--muted)}
+.issue.collapsed .verdict{display:flex}
+.issue.collapsed .detail{display:none}
+.detail{display:grid;gap:16px;min-width:0}
+.cap{font-size:var(--fs-sm);color:var(--muted)}
+.inl{font-size:var(--fs-sm)}
+
+/* origin quote */
+.quote{background:var(--page);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:6px}
+.quote .who{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm);color:var(--muted);flex-wrap:wrap}
+.quote .who b{color:var(--fg);font-weight:600}
+.quote p{max-width:none}
+.vchip{margin-left:auto;display:inline-flex;align-items:center;font-size:var(--fs-xs);font-weight:600;line-height:20px;padding:0 8px;border-radius:6px}
+.vchip.good{background:var(--pass-soft);color:var(--pass)}
+.vchip.bad{background:var(--fail-soft);color:var(--fail)}
+.vchip.warn{background:var(--warn-soft);color:var(--warn)}
+
+/* recommendation box */
+.recbox{display:grid;gap:8px;padding:14px 16px;border-radius:10px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent-2) 45%,transparent);min-width:0;overflow-wrap:anywhere}
+.recbox .rl{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;max-width:none;font-weight:600}
+.recbox .rk{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.recbox .rr{font-size:var(--fs-sm);max-width:none}
+.unchk{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:8px;padding:7px 10px;max-width:none}
+.unchk svg{margin-top:3px}
+.unchk b{font-weight:600}
+details.src summary{font-size:var(--fs-xs);color:var(--muted);cursor:pointer;width:max-content;list-style:none;display:inline-flex;gap:4px;align-items:center}
+details.src summary::-webkit-details-marker{display:none}
+details.src summary svg{transition:transform .15s}
+details.src[open] summary svg{transform:rotate(90deg)}
+details.src ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px}
+details.src li{font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere}
+
+/* code and diffs */
+.code{margin:0;background:var(--page);border:1px solid var(--line);border-radius:8px;overflow:hidden;min-width:0}
+.code figcaption{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);font:500 var(--fs-xs) var(--font-mono);color:var(--muted);overflow-wrap:anywhere}
+.code figcaption span:last-child{font-weight:400}
+.code pre{margin:0;padding:8px 0;overflow-x:auto;font:400 12px/1.6 var(--font-mono);tab-size:4;white-space:normal}
+.code .l{display:block;padding:0 14px 0 0;white-space:pre;min-width:max-content}
+.code .n{display:inline-block;width:38px;margin-right:12px;text-align:right;color:var(--muted);user-select:none}
+.code .g{display:inline-block;width:14px;margin:0 6px 0 12px;color:var(--muted);user-select:none}
+.code .hl{background:var(--warn-soft);box-shadow:inset 2px 0 0 var(--warn-line)}
+.code .add{background:var(--pass-soft)}
+.code .add .g{color:var(--pass)}
+.code .del{background:var(--fail-soft)}
+.code .del .g{color:var(--fail)}
+.code .hunk{color:var(--muted)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+
+/* pictures */
+.fig{margin:0;background:var(--page);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:760px;height:auto}
+.fig svg text{font:500 12px var(--font-body);fill:var(--fg)}
+.fig svg text.m{font:500 12px var(--font-mono)}
+.fig svg text.s{font-weight:400;fill:var(--muted)}
+.fig svg .bx{fill:var(--surface);stroke:var(--line-strong)}
+.fig svg .hot{fill:var(--warn-soft);stroke:var(--warn-line)}
+.fig svg .bad{fill:var(--fail-soft);stroke:var(--fail)}
+.fig svg .badt{fill:var(--fail)}
+.fig svg .ar{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fig svg .pin{fill:var(--warn)}
+.fig svg .pint{fill:var(--surface);font:600 11px var(--font-mono)}
+.split{height:14px;border-radius:4px;overflow:hidden;display:flex;gap:2px}
+.split i{display:block;height:100%}
+.split .a{background:var(--line-strong)}
+.split .b{background:var(--fail)}
+.legend{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:var(--fs-sm)}
+.legend span{display:flex;gap:6px;align-items:center}
+.legend i{width:10px;height:10px;border-radius:3px;display:block}
+
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+th,td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:var(--fs-xs);font-weight:500;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.tbl{border:1px solid var(--line);border-radius:8px;overflow-x:auto;background:var(--page)}
+.tbl table{min-width:480px}
+tr.total td{font-weight:600}
+
+/* dependency */
+.deplink{display:flex;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--muted)}
+.deplink svg{color:var(--accent)}
+.dep{background:var(--page);border:1px solid var(--line);border-radius:8px;display:grid;min-width:0}
+.dep .dh{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:var(--fs-sm)}
+.dep .dh svg{color:var(--accent)}
+.dep .dh span{color:var(--muted)}
+.dep .tw{overflow-x:auto}
+.dep table{min-width:560px}
+.nowtag{font-size:var(--fs-xs);font-weight:600;color:var(--accent);white-space:nowrap}
+.stale{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;background:var(--warn-soft);color:var(--warn);font-size:var(--fs-sm);border:1px solid var(--warn-line);border-radius:8px}
+.dep .stale{border-width:1px 0 0;border-radius:0 0 8px 8px}
+
+/* folds */
+details.bg,details.fold{border:1px solid var(--line);border-radius:10px;background:var(--page);min-width:0}
+details.bg>summary,details.fold>summary{display:flex;gap:8px;align-items:center;padding:10px 14px;font-size:var(--fs-sm);font-weight:500;cursor:pointer;list-style:none;color:var(--accent)}
+details.bg>summary::-webkit-details-marker,details.fold>summary::-webkit-details-marker{display:none}
+details.bg>summary svg,details.fold>summary svg{transition:transform .15s}
+details.bg[open]>summary svg,details.fold[open]>summary svg{transform:rotate(90deg)}
+details.bg[open]>summary,details.fold[open]>summary{border-bottom:1px solid var(--line)}
+.bgb{display:grid;gap:12px;padding:14px;min-width:0}
+.bgb .code,.bgb .tbl,.bgb .fig{background:var(--surface)}
+details.fold .code{border:0;border-radius:0 0 10px 10px}
+
+/* ui mockups */
+.mockwrap{display:grid;gap:8px;min-width:0}
+.mocklabel{font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
+.mock{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);overflow-x:auto;font-size:var(--fs-sm);font-weight:400}
+.mock .mbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line);font-weight:600;min-width:440px}
+.mock .mbar .msub{font-weight:400;color:var(--muted)}
+.mock table{min-width:440px;table-layout:fixed}
+.mock td,.mock th{padding:6px 12px}
+.mock .mono{font-family:var(--font-mono);font-size:12px}
+.mchip{display:inline-flex;align-items:center;font-size:var(--fs-xs);line-height:18px;padding:0 6px;border-radius:4px;background:var(--warn-soft);color:var(--warn);font-weight:600;white-space:nowrap}
+.mbanner{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--warn-soft);color:var(--warn);border-bottom:1px solid var(--warn-line);min-width:440px}
+.mbanner u{text-underline-offset:3px}
+.pin{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font:600 11px/1 var(--font-mono);flex:none;vertical-align:middle}
+ol.pins{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:var(--fs-sm);font-weight:400}
+ol.pins li{display:flex;gap:8px;align-items:baseline}
+
+/* options */
+.opts{display:grid;gap:6px}
+.opt{display:grid;grid-template-columns:18px minmax(0,1fr);gap:12px;padding:12px 14px;cursor:pointer;border-radius:10px;border:1px solid var(--line);transition:background .15s,border-color .15s}
+.opt:hover{background:var(--hover)}
+.opt.sel{background:var(--accent-soft);border-color:var(--accent-2)}
+.issue[data-status="wait"] .opt.sel{background:var(--surface);border:1.5px dashed var(--warn-line)}
+.opt input{margin:3px 0 0;width:16px;height:16px;accent-color:var(--btn)}
+.oc{display:grid;gap:8px;min-width:0}
+.ot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:600}
+.ot,.oc>p,.attrs dd{overflow-wrap:anywhere;min-width:0}
+.attrs>div{min-width:0}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);line-height:20px;padding:0 8px;border-radius:6px;background:var(--hover);color:var(--fg)}
+.chip.good{background:var(--pass-soft);color:var(--pass)}
+.chip.bad{background:var(--fail-soft);color:var(--fail)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.k{font:600 var(--fs-xs) var(--font-mono);color:var(--accent);background:var(--chip);border-radius:4px;padding:0 6px}
+.oc>p{font-size:var(--fs-sm)}
+.rec{display:inline-flex;gap:4px;align-items:center;font-size:var(--fs-xs);font-weight:600;color:var(--accent);background:var(--surface);border:1px solid var(--accent-2);border-radius:6px;padding:0 7px;line-height:18px}
+.pre{display:none;font-size:var(--fs-xs);font-weight:600;color:var(--warn)}
+.issue[data-status="wait"] .opt.sel .pre{display:inline}
+.attrs{margin:0;display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:4px 20px}
+.attrs dt{font-size:var(--fs-xs);color:var(--muted)}
+.attrs dd{margin:0;font-size:var(--fs-sm)}
+.sample{font:400 12px/1.6 var(--font-mono);background:var(--page);border:1px solid var(--line);border-radius:6px;padding:4px 10px;overflow-x:auto;white-space:pre}
+.opt .sample,.bgb .sample{background:var(--surface)}
+.seg{display:flex;flex-wrap:wrap;gap:6px;justify-self:start}
+.seg button{border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);padding:7px 16px;font-size:var(--fs-sm);font-weight:500;cursor:pointer;display:flex;gap:6px;align-items:center;transition:background .15s}
+.seg button:hover{background:var(--hover)}
+.seg button>svg{display:none}
+.seg button[aria-pressed="true"]{font-weight:600}
+.seg button[aria-pressed="true"]>svg{display:block}
+.seg button[aria-pressed="true"][data-tone="yes"]{background:var(--pass-soft);color:var(--pass);border-color:var(--pass)}
+.seg button[aria-pressed="true"][data-tone="no"]{background:var(--fail-soft);color:var(--fail);border-color:var(--fail)}
+.seg button[aria-pressed="true"][data-tone="talk"]{background:var(--warn-soft);color:var(--warn);border-color:var(--warn-line)}
+
+/* foot */
+.foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:start;border-top:1px solid var(--line);padding-top:14px}
+textarea{width:100%;min-height:36px;height:36px;resize:vertical;font:400 var(--fs-sm)/1.5 var(--font-body);color:var(--fg);background:var(--page);border:1px solid var(--line-strong);border-radius:8px;padding:7px 10px;transition:border-color .15s}
+textarea::placeholder{color:var(--muted)}
+textarea:hover{border-color:var(--accent-2)}
+.state{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;min-height:36px}
+.dstat>span{display:none;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--muted);max-width:46ch}
+.issue[data-status="you"] .dstat .s-you,
+.issue[data-status="agent"] .dstat .s-agent,
+.issue[data-status="over"] .dstat .s-over{display:flex}
+.issue[data-status="disputed"] .dstat .s-disputed{display:flex;color:var(--fail)}
+.dstat .s-you svg,.dstat .s-agent svg,.dstat .s-over svg{color:var(--pass)}
+[data-go-next]{display:none}
+.issue[data-needs="owner"]:not([data-status="wait"]) [data-go-next]{display:inline-flex}
+body.all-done [data-go-next]{display:none!important}
+
+/* copied text */
+.out{padding-bottom:64px}
+details.outd{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+details.outd>summary{padding:10px 12px 10px 16px;font-weight:600;cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+details.outd>summary::-webkit-details-marker{display:none}
+details.outd>summary .st-t{flex:1;min-width:0}
+details.outd>summary>svg{transition:transform .15s}
+details.outd[open]>summary>svg{transform:rotate(90deg)}
+details.outd .cap{padding:12px 20px 0;border-top:1px solid var(--line)}
+details.outd pre{margin:0;padding:12px 20px 16px;font:400 12px/1.65 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+
+@media (max-width:900px){.pair{grid-template-columns:1fr}.attrs{grid-template-columns:repeat(2,minmax(0,1fr))}.foot{grid-template-columns:1fr}.state{justify-content:flex-start}.issue{padding:16px}}
+@media (max-width:760px){.ih{grid-template-columns:auto minmax(0,1fr)}.ih .toggle{grid-column:2;justify-self:start;margin:0 0 0 -6px}.bar .col{gap:8px 12px}.issue{scroll-margin-top:190px}}
+@media (max-width:520px){.attrs{grid-template-columns:1fr}.opt{padding:12px 10px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.2" r="2.7"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></symbol>
+  <symbol id="i-agent" viewBox="0 0 16 16"><rect x="2.5" y="5" width="11" height="8" rx="2"/><path d="M8 5V2.5M6 9v1M10 9v1"/></symbol>
+  <symbol id="i-new" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 5.2v5.6M5.2 8h5.6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2A2.6 2.6 0 0 0 9 3.3l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9A2.6 2.6 0 0 0 7 12.7l.9-.9"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.6"/></symbol>
+  <symbol id="i-talk" viewBox="0 0 16 16"><path d="M3 3.5h10v7H7.5L4.5 13v-2.5H3z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.3v.2"/></symbol>
+  <symbol id="i-next" viewBox="0 0 16 16"><path d="M3 8h9.5M9 4.5L12.5 8 9 11.5"/></symbol>
+</svg>
+
+<header class="col top">
+  <h1>Task 412: decisions on the invoice discount</h1>
+  <p class="sub">Apply the customer discount to invoice totals · <code>src/billing.py</code> · review round 1 · 2 issues</p>
+  <p class="how"><b>1 issue needs your decision.</b> The recommended option is preselected (dashed outline) and counts once you press Confirm or pick another option. The 1 issue the agent settled sits folded below and already counts as decided; open it to overrule it. When you are done, Copy decisions and paste the text into the agent's terminal.</p>
+</header>
+
+<div class="bar"><div class="col">
+  <div class="prog" aria-live="polite"><b data-you-count>You: 0 of 1 answered</b><span data-agent-count>Agent settled 1 · 0 overruled by you</span></div>
+  <nav class="strip" aria-label="Jump to issue">
+    <a class="pill" href="#issue-2" data-pill="2"></a>
+    <span class="sep" aria-hidden="true"></span>
+    <a class="pill" href="#issue-1" data-pill="1"></a>
+  </nav>
+  <span class="spacer"></span>
+  <button type="button" class="btn warn" data-next title="Jump to the next issue waiting for you (key N)"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg>Next open issue</button>
+  <span class="done-msg"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>All answered</span>
+  <button type="button" class="btn primary" data-copy><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span data-copy-label>Copy decisions</span></button>
+</div></div>
+
+<main class="col">
+<div class="sec"><h2>Needs your decision</h2><p>1 issue · highest stakes first</p></div>
+
+<!-- 2: needs the owner, refuse or keep the cap -->
+<article class="issue" id="issue-2" data-issue="2">
+  <header class="ih"><span class="num">2</span><div class="ihc">
+    <h2 id="t2">A discount above 30 percent is silently capped at 30 instead of being refused</h2>
+    <div class="badges">
+      <span class="st s-wait"><svg class="i" aria-hidden="true"><use href="#i-wait"/></svg>Waiting for you</span><span class="st s-you"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Decided by you</span><span class="st s-agent"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Agent decided</span><span class="st s-over"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>Overruled by you</span><span class="st s-disp"><svg class="i" aria-hidden="true"><use href="#i-talk"/></svg>Sent back to the agent</span>
+      <span class="stake high">High stakes</span>
+    </div>
+    <p class="facts"><b>Why you:</b> whether a discount above 30 is an input error to refuse or a value to clamp is a product rule only you can set<span class="dot">·</span><b>Risk:</b> a 40 percent discount is silently billed as 30: the customer is overcharged against what was agreed and nobody is told<span class="dot">·</span>Effort: small (one guard)<span class="dot">·</span>Reversal: cheap before merge; after release, switching from cap to refuse breaks callers<span class="dot">·</span><span class="where">src/billing.py:23</span></p>
+  </div><button type="button" class="toggle" data-toggle aria-expanded="true"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg><span class="t-close">Collapse</span><span class="t-open">Details</span></button></header>
+  <div class="verdict" data-verdict><span class="vk" data-vk></span><span class="vt"><span data-vl></span> <span class="vo" data-vo></span></span></div>
+  <div class="detail">
+    <div class="recbox">
+      <p class="rl"><span class="rk">Recommended</span><span><span class="k">refuse</span> Refuse it: raise ValueError above 30</span><span class="conf medium">Medium confidence</span></p>
+      <p class="rr">The module already refuses invalid input loudly: <code>compute_invoice_total</code> raises <code>ValueError</code> when an invoice exceeds <code>MAX_LINES</code> (<code>src/billing.py:28-29</code>). Silently shrinking a money amount hides the error from both the clerk and the customer; refusing surfaces it where it can be fixed.</p>
+      <p class="unchk"><svg class="i" aria-hidden="true"><use href="#i-alert"/></svg><span><b>Not checked:</b> whether any existing caller relies on the cap.</span></p>
+      <details class="src"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>3 sources</summary><ul><li><code title="src/billing.py:27-29">billing.py:27-29</code></li><li><code title="src/billing.py:22-24">billing.py:22-24</code></li><li><code title="src/billing.py:6">billing.py:6</code></li></ul></details>
+    </div>
+    <div class="opts" role="radiogroup" aria-labelledby="t2">
+      <label class="opt">
+        <input type="radio" name="opt-2" value="refuse">
+        <div class="oc">
+          <div class="ot"><span class="k">refuse</span>Refuse it: raise ValueError when percent exceeds MAX_DISCOUNT_PERCENT<span class="rec" data-rec-tag hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Recommended</span><span class="pre">Preselected, not confirmed</span></div>
+          <p>calc raises instead of capping. The whole change:</p>
+          <figure class="code"><figcaption><span>src/billing.py</span><span>the whole change</span></figcaption><pre tabindex="0">
+<span class="l hunk"><span class="g"> </span>@@ -22,3 +22,4 @@</span>
+<span class="l"><span class="g"> </span>def calc(net: Decimal, percent: int) -&gt; Decimal:</span>
+<span class="l del"><span class="g">-</span>    percent = min(percent, MAX_DISCOUNT_PERCENT)</span>
+<span class="l add"><span class="g">+</span>    if percent &gt; MAX_DISCOUNT_PERCENT:</span>
+<span class="l add"><span class="g">+</span>        raise ValueError(f"discount is at most {MAX_DISCOUNT_PERCENT} percent")</span>
+<span class="l"><span class="g"> </span>    return round(net * percent / 100, 2)</span></pre></figure>
+          <dl class="attrs" style="--cols:1">
+            <div><dt>Needs</dt><dd>callers handle the error and show whoever entered the discount a clear message</dd></div>
+          </dl>
+        </div>
+      </label>
+      <label class="opt">
+        <input type="radio" name="opt-2" value="cap">
+        <div class="oc">
+          <div class="ot"><span class="k">cap</span>Keep the silent cap at 30<span class="rec" data-rec-tag hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Recommended</span><span class="pre">Preselected, not confirmed</span></div>
+          <p>percent stays clamped with min(). No code change: <code>calc</code> keeps clamping at <code>src/billing.py:23</code>. Choosing this makes the cap the written product rule, so it needs a comment or doc saying discounts are clamped to 30 percent.</p>
+          <dl class="attrs" style="--cols:1">
+            <div><dt>Needs</dt><dd>a written rule that discounts are clamped, so the behaviour reads as intended, not accidental</dd></div>
+          </dl>
+        </div>
+      </label>
+    </div>
+    <details class="bg"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>Background: what the cap does today, with the worked 40 percent example</summary><div class="bgb">
+      <p>Today <code>calc</code> silently shrinks any discount above 30: <code>src/billing.py:23</code> clamps the percent with <code>min(percent, MAX_DISCOUNT_PERCENT)</code> (the constant is 30, <code>src/billing.py:6</code>), and nothing tells the caller, the clerk or the customer that the entered discount was changed. The module already has a precedent for the other behaviour: <code>compute_invoice_total</code> refuses an invoice with too many lines loudly, raising <code>ValueError</code> at <code>src/billing.py:28-29</code>.</p>
+      <figure class="code"><figcaption><span>src/billing.py</span><span>the silent cap</span></figcaption><pre tabindex="0">
+<span class="l"><span class="n">22</span>def calc(net: Decimal, percent: int) -&gt; Decimal:</span>
+<span class="l hl"><span class="n">23</span>    percent = min(percent, MAX_DISCOUNT_PERCENT)</span>
+<span class="l"><span class="n">24</span>    return round(net * percent / 100, 2)</span></pre></figure>
+      <div class="tbl" style="max-width:760px">
+        <table>
+          <tr><th>What the cap does to an agreed 40 percent discount</th><th class="r">Value</th><th>Source</th></tr>
+          <tr><td>Invoice net (example)</td><td class="r">1,000.00</td><td></td></tr>
+          <tr><td>Discount entered</td><td class="r">40 %</td><td></td></tr>
+          <tr><td>Cap: min(40, 30)</td><td class="r">30 %</td><td><code>src/billing.py:23</code></td></tr>
+          <tr><td>Discount billed: 1,000 × 30 / 100</td><td class="r">300.00</td><td></td></tr>
+          <tr><td>Discount agreed: 1,000 × 40 / 100</td><td class="r">400.00</td><td></td></tr>
+          <tr class="total"><td>Overcharge</td><td class="r">100.00</td><td></td></tr>
+        </table>
+      </div>
+      <p>The customer pays 100.00 more than agreed, and nobody is told the discount was cut.</p>
+    </div></details>
+    <div class="stale" data-stale-notice hidden><span>The agent's recommendation changed after you answered. Your answer is kept.</span><button type="button" class="btn ghost" data-act="use-recommendation">Use the recommendation</button></div>
+    <div class="foot">
+      <textarea data-note id="note-2" name="note-2" aria-label="Note to the agent for issue 2" placeholder="Note to the agent (optional; explain a different choice here)"></textarea>
+      <div class="state">
+        <span class="dstat"><span class="s-you"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Decided by you.</span><span class="s-disputed"><svg class="i" aria-hidden="true"><use href="#i-talk"/></svg>Sent back to the agent. Your note tells it why.</span></span>
+        <button type="button" class="btn primary" data-act="confirm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Confirm</button>
+        <button type="button" class="btn ghost" data-act="reopen">Reopen</button>
+        <button type="button" class="btn warn" data-go-next>Next open issue<svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button>
+      </div>
+    </div>
+  </div>
+</article>
+
+<div class="sec"><h2>Settled by the agent</h2><p>1 issue · already counts as decided · open it to overrule it</p></div>
+
+<!-- 1: agent decided, round the discount with to_cents -->
+<article class="issue" id="issue-1" data-issue="1">
+  <header class="ih"><span class="num">1</span><div class="ihc">
+    <h2 id="t1">The discount is rounded with round() while every other amount uses to_cents</h2>
+    <div class="badges">
+      <span class="st s-wait"><svg class="i" aria-hidden="true"><use href="#i-wait"/></svg>Waiting for you</span><span class="st s-you"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Decided by you</span><span class="st s-agent"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Agent decided</span><span class="st s-over"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg>Overruled by you</span><span class="st s-disp"><svg class="i" aria-hidden="true"><use href="#i-talk"/></svg>Sent back to the agent</span>
+      <span class="stake med">Medium stakes</span><span class="conf">High confidence</span>
+    </div>
+    <p class="facts"><b>Risk:</b> at a half-cent tie the discount rounds down (banker's rounding) while every other amount rounds half up, so the invoice total disagrees with the rest of the ledger by a cent<span class="dot">·</span>Effort: small (one line)<span class="dot">·</span>Reversal: trivial, one-commit revert<span class="dot">·</span>Blast radius: calc only<span class="dot">·</span><span class="where">src/billing.py:24</span></p>
+  </div><button type="button" class="toggle" data-toggle aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg><span class="t-close">Collapse</span><span class="t-open">Details</span></button></header>
+  <div class="verdict" data-verdict><span class="vk" data-vk></span><span class="vt"><span data-vl></span> <span class="vo" data-vo></span></span></div>
+  <div class="detail">
+    <div class="recbox">
+      <p class="rl"><span class="rk">Agent's choice</span><span>Round the discount with to_cents, like every other amount</span><span class="conf">High confidence</span></p>
+      <p class="rr">round() on a Decimal rounds half to even, not half up: <code>round(Decimal('1.265'), 2)</code> gives 1.26 while <code>to_cents</code> gives 1.27 (checked by running both in this session, not in the app). <code>to_cents</code> (<code>src/billing.py:9-11</code>) is the module's one rounding rule; <code>calc</code> (<code>src/billing.py:22-24</code>) is the only amount that bypasses it.</p>
+      <details class="src"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>3 sources</summary><ul><li><code title="src/billing.py:9-11">billing.py:9-11</code></li><li><code title="src/billing.py:22-24">billing.py:22-24</code></li><li><code title="python check run in session: round(Decimal('1.265'), 2) == Decimal('1.26'); quantize(ROUND_HALF_UP) == Decimal('1.27')">python check run in session</code></li></ul></details>
+    </div>
+    <p class="inl">The fix replaces <code>round(net * percent / 100, 2)</code> with <code>to_cents(net * percent / 100)</code> at <code>src/billing.py:24</code>: calc uses to_cents instead of round().</p>
+    <div class="seg" role="group" aria-labelledby="t1">
+      <button type="button" data-choice="fix" data-tone="yes"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Round with to_cents<span class="rec" data-rec-tag hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Recommended</span></button>
+      <button type="button" data-choice="reject" data-tone="no"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Leave round() as it is</button>
+      <button type="button" data-choice="discuss" data-tone="talk"><svg class="i" aria-hidden="true"><use href="#i-talk"/></svg>Discuss first</button>
+    </div>
+    <details class="bg"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>Background: the odd one out, with the calc excerpt</summary><div class="bgb">
+      <p><code>calc</code> is the only amount in the module that bypasses <code>to_cents</code>: <code>src/billing.py:24</code> rounds with <code>round()</code>, which on a <code>Decimal</code> rounds half to even, so a half-cent tie rounds down where every other amount rounds half up. Putting the discount under <code>to_cents</code> gives it the same rounding rule as line totals and tax (<code>src/billing.py:9-11</code>).</p>
+      <figure class="code"><figcaption><span>src/billing.py</span><span>the odd one out</span></figcaption><pre tabindex="0">
+<span class="l"><span class="n">22</span>def calc(net: Decimal, percent: int) -&gt; Decimal:</span>
+<span class="l"><span class="n">23</span>    percent = min(percent, MAX_DISCOUNT_PERCENT)</span>
+<span class="l hl"><span class="n">24</span>    return round(net * percent / 100, 2)</span></pre></figure>
+    </div></details>
+    <div class="stale" data-stale-notice hidden><span>The agent's recommendation changed after you answered. Your answer is kept.</span><button type="button" class="btn ghost" data-act="use-recommendation">Use the recommendation</button></div>
+    <div class="foot">
+      <textarea data-note id="note-1" name="note-1" aria-label="Note to the agent for issue 1" placeholder="Note to the agent (optional)"></textarea>
+      <div class="state">
+        <span class="dstat"><span class="s-agent"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Decided by the agent. Pick another answer to overrule.</span><span class="s-over"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Overruled by you.</span><span class="s-disputed"><svg class="i" aria-hidden="true"><use href="#i-talk"/></svg>Sent back to the agent. Your note tells it why.</span></span>
+        <button type="button" class="btn ghost" data-act="restore">Restore the agent's choice</button>
+      </div>
+    </div>
+  </div>
+</article>
+
+</main>
+
+<section class="col out" aria-label="Decision text">
+  <details class="outd"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg><span class="st-t">What Copy decisions puts on your clipboard</span><button type="button" class="btn primary" data-copy><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span data-copy-label>Copy decisions</span></button></summary>
+    <p class="cap">Plain text, updated as you answer. Your answers are also kept in this browser, so a reload or a new round on the same link keeps them.</p>
+    <pre data-preview tabindex="0" aria-label="Decision text"></pre>
+  </details>
+</section>
+
+<script type="application/json" id="review-data">
+{
+  "review": {
+    "id": "task-412-invoice-discount",
+    "title": "Task 412 \"Apply the customer discount to invoice totals\"",
+    "round": 1
+  },
+  "issues": [
+    {
+      "id": "2",
+      "title": "A discount above 30 percent is silently capped at 30 instead of being refused",
+      "round": 1,
+      "needsOwner": true,
+      "mode": "radio",
+      "options": [
+        { "id": "refuse", "label": "Refuse it: raise ValueError when percent exceeds MAX_DISCOUNT_PERCENT", "outcome": "calc raises instead of capping", "dispute": false },
+        { "id": "cap", "label": "Keep the silent cap at 30", "outcome": "percent stays clamped with min()", "dispute": false }
+      ],
+      "recommended": "refuse",
+      "agentChoice": null,
+      "dependsOn": null,
+      "decision": null
+    },
+    {
+      "id": "1",
+      "title": "The discount is rounded with round() while every other amount uses to_cents",
+      "round": 1,
+      "needsOwner": false,
+      "mode": "buttons",
+      "options": [
+        { "id": "fix", "label": "Round the discount with to_cents, like every other amount", "outcome": "calc uses to_cents instead of round()", "dispute": false },
+        { "id": "reject", "label": "Leave round() as it is", "dispute": true },
+        { "id": "discuss", "label": "Discuss first", "dispute": true }
+      ],
+      "recommended": "fix",
+      "agentChoice": "fix",
+      "dependsOn": null,
+      "decision": null
+    }
+  ]
+}
+</script>
+<script>
+/* Review page behaviour. Paste into each review page unchanged.
+ * Reads <script type="application/json" id="review-data"> = { review, issues };
+ * an issue's optional `decision` is the record's owner decision ({ by, choice, status }).
+ * Pure functions first (never mutate their input), then boot() for the DOM. */
+(function () {
+  'use strict';
+
+  var LINE_END = '[\\r\\n\\v\\f\\x1c-\\x1e\\x85\\u2028\\u2029]+';
+  var LINE_END_RE = new RegExp('\\s*' + LINE_END + '\\s*', 'g');
+
+  function has(o, k) { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
+  function ids(issues) { return issues.map(function (i) { return i.id; }); }
+  function findIssue(issues, id) {
+    for (var k = 0; k < issues.length; k++) if (issues[k].id === id) return issues[k];
+    return null;
+  }
+  function findOption(issue, optionId) {
+    var o = issue && issue.options || [];
+    for (var k = 0; k < o.length; k++) if (o[k].id === optionId) return o[k];
+    return null;
+  }
+  function copyState(state) {
+    var out = {};
+    Object.keys(state).forEach(function (k) { out[k] = Object.assign({}, state[k]); });
+    return out;
+  }
+  function oneLine(text, joiner) {
+    return String(text == null ? '' : text).trim().replace(LINE_END_RE, joiner).trim();
+  }
+
+  function recommendedFor(issue, state) {
+    var dep = issue.dependsOn;
+    if (dep && state && has(state, dep.issue) && state[dep.issue].choice != null && has(dep.map, state[dep.issue].choice)) {
+      var mapped = dep.map[state[dep.issue].choice];
+      if (findOption(issue, mapped)) return mapped;
+    }
+    return issue.recommended != null && findOption(issue, issue.recommended) ? issue.recommended : null;
+  }
+
+  /* Dependency sync: undecided dependents follow the parent; so do agent-decided
+   * dependents (the agent's decision is "follow the map"); an owner decision
+   * whose recommendation moved is kept and flagged stale. */
+  function sync(state, issues) {
+    var s = copyState(state);
+    for (var pass = 0; pass <= issues.length; pass++) {
+      var changed = false;
+      issues.forEach(function (issue) {
+        var st = s[issue.id], rec = recommendedFor(issue, s), next;
+        if (!st) return;
+        if (st.status === 'undecided') {
+          next = { choice: rec, stale: false };
+        } else if (st.by === 'owner') {
+          var moved = st.rec !== undefined && st.rec !== rec;
+          next = { choice: st.choice, stale: moved && st.choice !== rec };
+        } else if (issue.dependsOn && rec != null) {
+          next = { choice: rec, stale: false };
+        } else {
+          next = { choice: st.choice, stale: false };
+        }
+        if (st.choice !== next.choice || st.stale !== next.stale) {
+          s[issue.id] = Object.assign({}, st, next);
+          changed = true;
+        }
+      });
+      if (!changed) break;
+    }
+    return s;
+  }
+
+  function createState(issues, saved) {
+    var s = {};
+    saved = saved && typeof saved === 'object' ? saved : {};
+    issues.forEach(function (issue) {
+      var agent = !issue.needsOwner && issue.agentChoice != null;
+      var st = agent
+        ? { choice: issue.agentChoice, note: '', status: 'decided', by: 'agent', stale: false }
+        : { choice: issue.recommended != null && findOption(issue, issue.recommended) ? issue.recommended : null, note: '', status: 'undecided', by: null, stale: false };
+      st.round = issue.round;
+      var sv = has(saved, issue.id) && saved[issue.id] && typeof saved[issue.id] === 'object' ? saved[issue.id] : null;
+      /* An issue reworked in a later round starts fresh; a saved entry without a round counts as round 1. */
+      if (sv && issue.round > (typeof sv.round === 'number' ? sv.round : 1)) sv = null;
+      /* The record's owner decision acts as a saved owner entry of the issue's round;
+       * only an owner answer saved in this browser is newer. */
+      var d = issue.decision;
+      if (d && d.by === 'owner' && !(sv && sv.by === 'owner' && (sv.status === 'decided' || sv.status === 'disputed'))) {
+        sv = { choice: d.choice, status: d.status, by: 'owner', round: issue.round, note: sv && typeof sv.note === 'string' ? sv.note : '' };
+      }
+      if (sv) {
+        if (typeof sv.note === 'string') st.note = sv.note;
+        var decidedBefore = sv.status === 'decided' || sv.status === 'disputed';
+        if (decidedBefore && sv.by === 'agent') {
+          if (issue.agentChoice != null) { st.choice = issue.agentChoice; st.status = 'decided'; st.by = 'agent'; }
+        } else if (decidedBefore && findOption(issue, sv.choice)) {
+          st.choice = sv.choice; st.by = 'owner';
+          st.status = findOption(issue, sv.choice).dispute ? 'disputed' : 'decided';
+          if (sv.rec !== undefined) st.rec = sv.rec;
+        }
+      }
+      s[issue.id] = st;
+    });
+    return sync(s, issues);
+  }
+
+  function update(state, issues, id, change) {
+    if (!has(state, id)) return state;
+    var s = copyState(state);
+    s[id] = Object.assign(s[id], change);
+    return sync(s, issues);
+  }
+
+  function choose(state, issues, id, optionId) {
+    var issue = findIssue(issues, id), opt = findOption(issue, optionId);
+    if (!opt || !has(state, id)) return state;
+    return update(state, issues, id, {
+      choice: optionId, by: 'owner', status: opt.dispute ? 'disputed' : 'decided', stale: false, rec: recommendedFor(issue, state)
+    });
+  }
+
+  function confirm(state, issues, id) {
+    var issue = findIssue(issues, id);
+    if (!issue || !has(state, id) || state[id].status !== 'undecided' || state[id].choice == null) return state;
+    return update(state, issues, id, { status: 'decided', by: 'owner', stale: false, rec: recommendedFor(issue, state) });
+  }
+
+  function reopen(state, issues, id) {
+    var issue = findIssue(issues, id);
+    if (!issue || !has(state, id)) return state;
+    var s = update(state, issues, id, { status: 'undecided', by: null, stale: false });
+    delete s[id].rec;
+    return update(s, issues, id, { choice: recommendedFor(issue, s) });
+  }
+
+  function restoreAgent(state, issues, id) {
+    var issue = findIssue(issues, id);
+    if (!issue || !has(state, id) || issue.agentChoice == null) return state;
+    var s = update(state, issues, id, { choice: issue.agentChoice, by: 'agent', status: 'decided', stale: false });
+    delete s[id].rec;
+    return s;
+  }
+
+  function setNote(state, id, text) {
+    if (!has(state, id)) return state;
+    var s = copyState(state);
+    s[id].note = String(text == null ? '' : text);
+    return s;
+  }
+
+  function counts(state, issues) {
+    var out = { decided: 0, total: issues.length, undecided: [], disputed: [] };
+    issues.forEach(function (issue) {
+      var st = state[issue.id];
+      if (!st || st.status === 'undecided') out.undecided.push(issue.id);
+      else if (st.status === 'disputed') out.disputed.push(issue.id);
+      else out.decided++;
+    });
+    return out;
+  }
+
+  function labelOf(issue, optionId) {
+    var o = findOption(issue, optionId);
+    return o ? oneLine(o.label, ' ') : '';
+  }
+
+  function buildText(review, issues, state) {
+    var c = counts(state, issues);
+    var out = [
+      'Decisions for ' + oneLine(review.title, ' ') + ', review round ' + review.round,
+      'Review: ' + review.id,
+      c.decided + ' of ' + c.total + ' decided',
+      ''
+    ];
+    issues.forEach(function (issue) {
+      var st = state[issue.id] || { choice: null, note: '', status: 'undecided', by: null };
+      var rec = recommendedFor(issue, state);
+      out.push(issue.id + '. ' + oneLine(issue.title, ' ') + (issue.round > 1 ? ' [new in round ' + issue.round + ']' : ''));
+      if (st.status === 'undecided') {
+        out.push(rec == null
+          ? '   UNDECIDED. No recommendation.'
+          : '   UNDECIDED. Agent recommends [' + rec + '] ' + labelOf(issue, rec) + '.');
+      } else {
+        var who = st.by === 'agent' ? 'agent decided, owner left it' : (st.choice === rec ? 'owner confirmed' : 'owner chose');
+        var opt = findOption(issue, st.choice), line = '[' + st.choice + '] ' + labelOf(issue, st.choice);
+        if (st.status === 'disputed') {
+          out.push('   DISPUTED: ' + line + ' (' + who + ')');
+        } else {
+          var outcome = opt && opt.outcome ? ' - ' + oneLine(opt.outcome, ' ') : '';
+          out.push('   Decision: ' + line + outcome + ' (' + who + ')');
+        }
+      }
+      if (issue.dependsOn && has(state, issue.dependsOn.issue)) {
+        var p = state[issue.dependsOn.issue];
+        out.push('   Depends on: issue ' + issue.dependsOn.issue + ' = ' + (p.choice == null ? 'no choice yet' : '[' + p.choice + ']') +
+          (p.status === 'decided' ? ' (confirmed)' : ' (not confirmed)'));
+      }
+      var note = oneLine(st.note, ' / ');
+      if (note) out.push('   Note: ' + note);
+    });
+    if (c.undecided.length || c.disputed.length) out.push('');
+    if (c.undecided.length) out.push('Undecided: ' + c.undecided.join(', ') + '. Do not act on these yet.');
+    if (c.disputed.length) out.push('Disputed: ' + c.disputed.join(', ') + '. Re-think these using the notes.');
+    return out.join('\n');
+  }
+
+  /* Where an issue stands, as the owner sees it:
+   * wait (needs the owner, undecided), you (owner answered a needs-owner issue),
+   * agent (agent decided, untouched), over (owner overruled an agent decision),
+   * disputed (sent back to the agent). */
+  function statusOf(issue, st) {
+    if (!st || st.status === 'undecided') return 'wait';
+    if (st.status === 'disputed') return 'disputed';
+    if (st.by === 'agent') return 'agent';
+    return issue && issue.needsOwner ? 'you' : 'over';
+  }
+
+  /* Progress split by who has to act: the owner's answers against the
+   * needs-owner issues, and how many agent decisions the owner overruled. */
+  function ownerCounts(state, issues) {
+    var out = { answered: 0, needs: 0, agent: 0, overruled: 0, waiting: [] };
+    issues.forEach(function (issue) {
+      var s = statusOf(issue, state[issue.id]);
+      if (issue.needsOwner) {
+        out.needs++;
+        if (s === 'wait') out.waiting.push(issue.id); else out.answered++;
+      } else {
+        out.agent++;
+        if (s === 'over' || s === 'disputed') out.overruled++;
+        if (s === 'wait') out.waiting.push(issue.id);
+      }
+    });
+    return out;
+  }
+
+  /* The next (dir 1) or previous (dir -1) issue still waiting for the owner,
+   * in page order, wrapping around; null when none is waiting. */
+  function nextOpen(issues, state, fromId, dir) {
+    var order = ids(issues), at = fromId == null ? -1 : order.indexOf(fromId);
+    var waiting = issues.filter(function (i) { return statusOf(i, state[i.id]) === 'wait'; }).map(function (i) { return i.id; });
+    if (!waiting.length) return null;
+    if (dir < 0) {
+      if (at < 0) at = order.length;
+      for (var k = waiting.length - 1; k >= 0; k--) if (order.indexOf(waiting[k]) < at) return waiting[k];
+      return waiting[waiting.length - 1];
+    }
+    for (var j = 0; j < waiting.length; j++) if (order.indexOf(waiting[j]) > at) return waiting[j];
+    return waiting[0];
+  }
+
+  var api = {
+    createState: createState, choose: choose, confirm: confirm, reopen: reopen,
+    restoreAgent: restoreAgent, setNote: setNote, recommendedFor: recommendedFor,
+    counts: counts, buildText: buildText,
+    statusOf: statusOf, ownerCounts: ownerCounts, nextOpen: nextOpen
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+
+  /* ---- DOM ---- */
+  var ICON = { wait: 'i-wait', you: 'i-check', agent: 'i-agent', over: 'i-user', disputed: 'i-talk' };
+  var WORD = { wait: 'waiting for you', you: 'decided by you', agent: 'decided by the agent', over: 'overruled by you', disputed: 'sent back to the agent' };
+  var LEAD = { wait: 'Preselected, not confirmed:', you: 'You chose', agent: 'Agent chose', over: 'You chose', disputed: 'Sent back:' };
+
+  function boot() {
+    var $ = function (sel, root) { return (root || document).querySelector(sel); };
+    var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+    var dataEl = $('#review-data'), data;
+    try { data = JSON.parse(dataEl ? dataEl.textContent : ''); } catch (e) { return; }
+    if (!data || !data.review) return;
+    var review = data.review, issues = Array.isArray(data.issues) ? data.issues : [];
+    var key = 'review:' + review.id, saved = {};
+    try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { saved = {}; }
+    var state = createState(issues, saved);
+    var filter = 'all';
+    var articles = {};
+    $$('article[data-issue]').forEach(function (a) { articles[a.getAttribute('data-issue')] = a; });
+    var reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch (e) {} }
+    function optionIdOf(el) {
+      if (!el) return null;
+      if (el.getAttribute('data-choice') != null) return el.getAttribute('data-choice');
+      if (el.getAttribute('data-option') != null) return el.getAttribute('data-option');
+      var r = $('input[type=radio]', el);
+      return r ? r.value : null;
+    }
+    var matches = {
+      all: function () { return true; },
+      needs: function (i) { return !!i.needsOwner; },
+      agent: function (i) { return !i.needsOwner; },
+      'new': function (i) { return i.round === review.round; },
+      waiting: function (i) { return statusOf(i, state[i.id]) === 'wait'; }
+    };
+
+    /* Collapsing: an issue that is not waiting for the owner starts folded to its
+     * header and verdict line; Confirm folds it and moves on; Reopen unfolds it.
+     * Only articles that have a [data-verdict] line can fold. */
+    function setCollapsed(a, on) {
+      if (!a || !$('[data-verdict]', a)) return;
+      a.classList.toggle('collapsed', on);
+      $$('[data-toggle]', a).forEach(function (t) { t.setAttribute('aria-expanded', String(!on)); });
+    }
+    function pillIcon(p, status) {
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(NS, 'svg'), use = document.createElementNS(NS, 'use');
+      svg.setAttribute('class', 'i');
+      svg.setAttribute('aria-hidden', 'true');
+      use.setAttribute('href', '#' + ICON[status]);
+      svg.appendChild(use);
+      p.textContent = '';
+      p.appendChild(svg);
+      p.appendChild(document.createTextNode(p.getAttribute('data-pill')));
+    }
+
+    function render() {
+      issues.forEach(function (issue) {
+        var a = articles[issue.id], st = state[issue.id], rec = recommendedFor(issue, state);
+        if (!a || !st) return;
+        var status = statusOf(issue, st);
+        a.setAttribute('data-state', st.status);
+        a.setAttribute('data-by', st.by || '');
+        a.setAttribute('data-needs', issue.needsOwner ? 'owner' : 'agent');
+        a.setAttribute('data-status', status);
+        a.hidden = !(matches[filter] || matches.all)(issue);
+        $$('input[type=radio]', a).forEach(function (r) {
+          r.checked = r.value === st.choice;
+          var box = r.closest('label, [data-option]');
+          if (box) box.classList.toggle('sel', r.checked);
+        });
+        $$('button[data-choice]', a).forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.getAttribute('data-choice') === st.choice));
+        });
+        $$('[data-rec-tag]', a).forEach(function (t) {
+          t.hidden = optionIdOf(t.closest('button[data-choice], [data-option], label')) !== rec;
+        });
+        $$('button[data-act]', a).forEach(function (b) {
+          var act = b.getAttribute('data-act');
+          b.hidden = act === 'confirm' ? !(st.status === 'undecided' && st.choice != null)
+            : act === 'reopen' ? !(issue.needsOwner && st.status !== 'undecided')
+            : act === 'restore' ? !(issue.agentChoice != null && st.by !== 'agent')
+            : act === 'use-recommendation' ? rec == null : false;
+        });
+        $$('[data-stale-notice]', a).forEach(function (n) {
+          n.hidden = !st.stale;
+          if (rec != null) n.setAttribute('data-recommended', rec);
+        });
+        var ta = $('textarea[data-note]', a);
+        if (ta && ta.value !== st.note) ta.value = st.note;
+        var o = st.choice != null ? findOption(issue, st.choice) : null;
+        $$('[data-vk]', a).forEach(function (el) { el.textContent = o ? (o.id.length <= 2 ? o.id : 'Chosen') : 'None'; });
+        $$('[data-vl]', a).forEach(function (el) { el.textContent = LEAD[status] + ' ' + (o ? oneLine(o.label, ' ') : 'nothing selected yet'); });
+        $$('[data-vo]', a).forEach(function (el) { el.textContent = o && o.outcome && status !== 'disputed' ? '· ' + oneLine(o.outcome, ' ') : ''; });
+        $$('[data-pill="' + issue.id + '"]').forEach(function (p) {
+          p.setAttribute('data-status', status);
+          pillIcon(p, status);
+          var t = 'Issue ' + issue.id + ', ' + WORD[status] + ': ' + oneLine(issue.title, ' ');
+          p.setAttribute('title', t);
+          p.setAttribute('aria-label', t);
+        });
+      });
+      var c = counts(state, issues), oc = ownerCounts(state, issues);
+      $$('[data-progress]').forEach(function (p) { p.textContent = c.decided + ' of ' + c.total + ' decided'; });
+      $$('[data-you-count]').forEach(function (p) {
+        p.textContent = oc.needs ? 'You: ' + oc.answered + ' of ' + oc.needs + ' answered' : 'Nothing needs you';
+      });
+      $$('[data-agent-count]').forEach(function (p) { p.textContent = 'Agent settled ' + oc.agent + ' · ' + oc.overruled + ' overruled by you'; });
+      if (document.body) document.body.classList.toggle('all-done', oc.waiting.length === 0);
+      $$('[data-preview]').forEach(function (p) { p.textContent = buildText(review, issues, state); });
+      $$('button[data-filter]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-filter') === filter));
+      });
+    }
+    function apply(next) { state = next; save(); render(); }
+    function issueIdOf(el) {
+      var a = el.closest('article[data-issue]');
+      return a ? a.getAttribute('data-issue') : null;
+    }
+
+    function go(id) {
+      var a = articles[id];
+      if (!a) return;
+      setCollapsed(a, false);
+      $$('[data-pill]').forEach(function (p) { p.setAttribute('aria-current', String(p.getAttribute('data-pill') === id)); });
+      a.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      a.classList.add('flash');
+      setTimeout(function () { a.classList.remove('flash'); }, 1200);
+      var f = $('input[type=radio]:checked', a) || $('input[type=radio], button[data-choice]', a);
+      if (f) try { f.focus({ preventScroll: true }); } catch (e) {}
+    }
+    /* The issue at the top of the viewport, so Next continues from where the owner is reading. */
+    function currentId() {
+      var cur = null, bar = $('.bar'), line = (bar ? bar.getBoundingClientRect().bottom : 0) + 48;
+      issues.forEach(function (i) {
+        var a = articles[i.id];
+        if (a && !a.hidden && a.getBoundingClientRect().top <= line) cur = i.id;
+      });
+      return cur;
+    }
+    function step(fromId, dir) {
+      var id = nextOpen(issues, state, fromId, dir);
+      if (id != null) { go(id); return; }
+      var copy = $('button[data-copy]');
+      if (copy) copy.focus();
+    }
+
+    document.addEventListener('change', function (e) {
+      var t = e.target, id = t && t.matches && t.matches('input[type=radio]') ? issueIdOf(t) : null;
+      if (id != null) apply(choose(state, issues, id, t.value));
+    });
+    document.addEventListener('input', function (e) {
+      var t = e.target, id = t && t.matches && t.matches('textarea[data-note]') ? issueIdOf(t) : null;
+      if (id != null) apply(setNote(state, id, t.value));
+    });
+
+    /* Every copy button reports on its own label, so the one the owner clicked says "Copied". */
+    function copyText(btn) {
+      var label = btn && ($('[data-copy-label]', btn) || (btn.children.length ? null : btn));
+      var original = label ? (label.getAttribute('data-original') || label.textContent) : '';
+      if (label) label.setAttribute('data-original', original);
+      var text = buildText(review, issues, state);
+      function report(msg) {
+        if (!label) return;
+        label.textContent = msg;
+        clearTimeout(label._copyTimer);
+        label._copyTimer = setTimeout(function () { label.textContent = original; }, 2500);
+      }
+      function fallback() {
+        var prev = $('[data-preview]'), done = false;
+        var d = prev && prev.closest('details');
+        if (d) d.open = true;
+        try {
+          if (prev) {
+            var range = document.createRange(); range.selectNodeContents(prev);
+            var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+          }
+          done = document.execCommand('copy');
+        } catch (e) { done = false; }
+        report(done ? 'Copied' : 'Copy failed, select the text below');
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function () { report('Copied'); }, fallback);
+      } catch (e) { fallback(); }
+    }
+
+    document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      var pill = t.closest('[data-pill]');
+      if (pill) {
+        e.preventDefault();
+        var pid = pill.getAttribute('data-pill');
+        go(pid);
+        try { history.replaceState(null, '', '#issue-' + pid); } catch (x) {}
+        return;
+      }
+      var b = t.closest('button');
+      if (!b) return;
+      var id = issueIdOf(b);
+      if (b.hasAttribute('data-choice') && id != null) {
+        apply(choose(state, issues, id, b.getAttribute('data-choice')));
+      } else if (b.hasAttribute('data-act') && id != null) {
+        var act = b.getAttribute('data-act'), issue = findIssue(issues, id);
+        if (act === 'confirm') {
+          apply(confirm(state, issues, id));
+          setCollapsed(articles[id], true);
+          step(id, 1);
+        } else if (act === 'reopen') {
+          apply(reopen(state, issues, id));
+          setCollapsed(articles[id], false);
+        } else if (act === 'restore') apply(restoreAgent(state, issues, id));
+        else if (act === 'use-recommendation' && issue) {
+          var rec = recommendedFor(issue, state);
+          if (rec != null) apply(choose(state, issues, id, rec));
+        }
+      } else if (b.hasAttribute('data-copy')) {
+        /* A copy button inside a <summary> must not also open or close its fold. */
+        if (b.closest('summary')) e.preventDefault();
+        copyText(b);
+      } else if (b.hasAttribute('data-filter')) {
+        filter = b.getAttribute('data-filter');
+        render();
+      } else if (b.hasAttribute('data-next')) {
+        step(currentId(), 1);
+      } else if (b.hasAttribute('data-go-next') && id != null) {
+        setCollapsed(articles[id], true);
+        step(id, 1);
+      } else if (b.hasAttribute('data-toggle') && id != null) {
+        setCollapsed(articles[id], !articles[id].classList.contains('collapsed'));
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && t.type !== 'radio') || (t && t.isContentEditable)) return;
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); step(currentId(), 1); }
+      else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); step(currentId(), -1); }
+    });
+
+    render();
+    var target = location.hash && location.hash.indexOf('#issue-') === 0 ? location.hash.slice(7) : null;
+    issues.forEach(function (issue) {
+      if (statusOf(issue, state[issue.id]) !== 'wait' && issue.id !== target) setCollapsed(articles[issue.id], true);
+    });
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+  }
+})();
+</script>
