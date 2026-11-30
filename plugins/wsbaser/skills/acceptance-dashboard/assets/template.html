@@ -207,6 +207,55 @@ ul.warnings li { color: var(--warn); }
 <script>
 window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
 </script>
+<script id="dashboard-text">
+// Pure text helpers (no DOM), kept separate so tests can run them under node.
+window.DashboardText = (function () {
+  "use strict";
+  function isHttpUrl(u) { return typeof u === "string" && /^https?:\/\//i.test(u.trim()); }
+  function textOf(v) {
+    if (v === null || v === undefined || v === "") return "";
+    if (typeof v === "object" && !Array.isArray(v)) {
+      var t = v.text !== undefined ? textOf(v.text) : JSON.stringify(v);
+      return v.source ? t + " (" + v.source + ")" : t;
+    }
+    if (Array.isArray(v)) return v.map(textOf).join(", ");
+    return String(v);
+  }
+  // findings.json evidence: a list of {step, kind, label} / {step, kind, src} (a bare string is
+  // tolerated). Each item becomes readable text "step <step> <kind> <label|src>"; href is set
+  // only when src (or the bare string) is an http(s) URL.
+  function evidenceItems(f) {
+    var ev = f && f.evidence;
+    if (ev === null || ev === undefined || ev === "") return [];
+    return (Array.isArray(ev) ? ev : [ev]).map(function (e) {
+      if (e && typeof e === "object") {
+        var parts = [];
+        if (e.step !== undefined && e.step !== null && e.step !== "") parts.push("step " + e.step);
+        if (e.kind) parts.push(String(e.kind));
+        var detail = e.label || e.src;
+        if (detail) parts.push(String(detail));
+        return { text: parts.join(" "), href: isHttpUrl(e.src) ? e.src.trim() : null };
+      }
+      var s = String(e);
+      return { text: s, href: isHttpUrl(s) ? s.trim() : null };
+    }).filter(function (i) { return i.text; });
+  }
+  function bugDraftText(f) {
+    var b = f.bugDraft || {};
+    var lines = [textOf(b.summary) || ("Bug: " + (f.issue || f.id)), ""];
+    if (b.repro) lines.push("Steps to reproduce:", textOf(b.repro), "");
+    lines.push("Expected: " + textOf(b.expected !== undefined ? b.expected : f.expected));
+    lines.push("Actual: " + textOf(b.actual !== undefined ? b.actual : f.actual));
+    var where = textOf(b.whereToStart || f.where);
+    if (where) lines.push("Where to start: " + where);
+    var ev = evidenceItems(f);
+    if (ev.length) lines.push("Evidence: " + ev.map(function (i) { return i.text; }).join("; "));
+    lines.push("Finding: " + f.id);
+    return lines.join("\n");
+  }
+  return { isHttpUrl: isHttpUrl, textOf: textOf, evidenceItems: evidenceItems, bugDraftText: bugDraftText };
+})();
+</script>
 <script>
 (function () {
   "use strict";
@@ -221,15 +270,18 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
   // Decisions in the dashboard-state.json "findings" shape: {id: {state, ticket, reason, updated}}.
   var decisions = {};
   (Array.isArray(D.orphans) ? D.orphans : []).forEach(function (o) {
+    if (validate(o.state, String(o.ticket || "").trim(), String(o.reason || "").trim())) return;
     decisions[o.id] = { state: o.state, ticket: o.ticket || "", reason: o.reason || "", updated: o.updated || "" };
   });
+  // Seed only records state.py would accept (known needs a ticket, dismissed a reason).
   findings.forEach(function (f) {
-    if (f.state && f.state !== "open") {
+    if (f.state && f.state !== "open" && !validate(f.state, String(f.ticket || "").trim(), String(f.reason || "").trim())) {
       decisions[f.id] = { state: f.state, ticket: f.ticket || "", reason: f.reason || "", updated: f.updated || "" };
     }
   });
 
   var dbDoc = null;          // DocumentReference when the db capability is available
+  var storeUsed = null;      // null while loadState() runs, then "db" or "file"
   var writeChain = Promise.resolve();
 
   // ---------- DOM helpers (all data goes in through textContent) ----------
@@ -264,15 +316,6 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
   }
   function slug(s) { return String(s || "").replace(/[^a-z0-9]+/gi, "-").toLowerCase(); }
   function nowIso() { return new Date().toISOString().replace(/\.\d{3}Z$/, "Z"); }
-  function textOf(v) {
-    if (v === null || v === undefined || v === "") return "";
-    if (typeof v === "object" && !Array.isArray(v)) {
-      var t = v.text !== undefined ? textOf(v.text) : JSON.stringify(v);
-      return v.source ? t + " (" + v.source + ")" : t;
-    }
-    if (Array.isArray(v)) return v.map(textOf).join(", ");
-    return String(v);
-  }
   function emptyNote(container, text) { append(container, el("p", { className: "empty", style: "padding:10px 12px", text: text })); }
 
   // ---------- Clipboard ----------
@@ -295,24 +338,9 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
     } catch (e) { /* fall through */ }
     fallback();
   }
-  function bugDraftText(f) {
-    var b = f.bugDraft || {};
-    var lines = [textOf(b.summary) || ("Bug: " + (f.issue || f.id)), ""];
-    if (b.repro) lines.push("Steps to reproduce:", textOf(b.repro), "");
-    lines.push("Expected: " + textOf(b.expected !== undefined ? b.expected : f.expected));
-    lines.push("Actual: " + textOf(b.actual !== undefined ? b.actual : f.actual));
-    var where = textOf(b.whereToStart || f.where);
-    if (where) lines.push("Where to start: " + where);
-    var ev = evidenceList(f);
-    if (ev.length) lines.push("Evidence: " + ev.join(" "));
-    lines.push("Finding: " + f.id);
-    return lines.join("\n");
-  }
-  function evidenceList(f) {
-    var ev = f.evidence;
-    if (!ev) return [];
-    return (Array.isArray(ev) ? ev : [ev]).map(textOf).filter(Boolean);
-  }
+  var textOf = window.DashboardText.textOf;
+  var bugDraftText = window.DashboardText.bugDraftText;
+  var evidenceItems = window.DashboardText.evidenceItems;
 
   // ---------- State: db capability when present, otherwise in memory ----------
   function withTimeout(p, ms) {
@@ -384,6 +412,8 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
     return JSON.stringify(out, null, 2);
   }
   function showFallback() {
+    storeUsed = "file";
+    renderStoreLine();
     $("copy-state").hidden = false;
     $("store-mode").textContent = "Decisions apply on this page only. Copy state JSON and paste it as the \"findings\" object of " + FILE_NAME + " to keep them.";
   }
@@ -411,7 +441,13 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
       append(bs, el("span", null, el("strong", { text: c.byStatus[k] }), " " + k));
     });
     append(bs, el("span", { text: g.rateText || "no golden results" }));
-    $("store-text").textContent = "Finding state is kept in: " + (D.stateStore === "db" ? "db" : FILE_NAME);
+    renderStoreLine();
+  }
+  function renderStoreLine() {
+    var where = storeUsed === "db" ? "db"
+      : storeUsed === "file" ? FILE_NAME + " (this page only until you copy it)"
+      : "checking...";
+    $("store-text").textContent = "Finding state is kept in: " + where;
   }
 
   // ---------- Matrix ----------
@@ -461,7 +497,10 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
   function renderNew() {
     var nf = D.newlyFailing || {};
     var steps = Array.isArray(nf.steps) ? nf.steps : [];
-    var ids = Array.isArray(nf.findings) ? nf.findings : [];
+    // Live: a finding decided on this page (known / dismissed) leaves the list.
+    var ids = (Array.isArray(nf.findings) ? nf.findings : []).filter(function (id) {
+      return !byId[id] || byId[id].state === "open";
+    });
     var s = $("new-steps"); clear(s);
     if (!steps.length) emptyNote(s, "No newly failing steps.");
     else append(s, el("ul", { className: "plain" }, steps.map(function (st) {
@@ -509,10 +548,13 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
     if (Array.isArray(f.families) && f.families.length > 1) fact("Families", f.families.join(", "), true);
     if (f.state === "known" && f.ticket) fact("Ticket", f.ticket, true);
     if (f.state === "dismissed" && f.reason) fact("Reason", f.reason);
-    var ev = evidenceList(f);
+    var ev = evidenceItems(f);
     if (ev.length) {
       append(facts, el("dt", { text: "Evidence" }), el("dd", null, el("span", { className: "evidence" },
-        ev.map(function (u, i) { return link(u, ev.length > 1 ? "Evidence " + (i + 1) : "Evidence"); }))));
+        ev.map(function (i) {
+          return i.href ? el("a", { href: i.href, target: "_blank", rel: "noopener noreferrer", text: i.text })
+            : el("span", { text: i.text });
+        }))));
     }
     append(card, facts);
 
@@ -592,8 +634,7 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
 
   $("copy-state").addEventListener("click", function () { copyText(stateJson(), null); });
   renderAll();
-  showFallback();
-  if (window.claude && typeof window.claude.use === "function") $("store-mode").textContent = "Connecting to the db...";
+  $("store-mode").textContent = "Connecting to the db...";
   loadState().then(function (stored) {
     if (stored === null) { showFallback(); return; }
     Object.keys(stored).forEach(function (id) {
@@ -603,6 +644,7 @@ window.__DASHBOARD__ = /*__DASHBOARD_JSON__*/null;
       var f = byId[id];
       if (f) { f.state = rec.state; f.ticket = rec.ticket || ""; f.reason = rec.reason || ""; }
     });
+    storeUsed = "db";
     $("copy-state").hidden = true;
     $("store-mode").textContent = "Decisions are saved to the db as you make them.";
     renderAll();

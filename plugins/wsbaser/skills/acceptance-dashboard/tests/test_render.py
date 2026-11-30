@@ -114,6 +114,43 @@ class RenderTests(unittest.TestCase):
             r = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
+    def run_text_helpers(self, expr):
+        """Evaluate `expr` against window.DashboardText (the template's pure helpers) under node."""
+        m = re.search(r'<script id="dashboard-text">(.*?)</script>', TEMPLATE.read_text(encoding="utf-8"), re.S)
+        self.assertIsNotNone(m, "no dashboard-text script block")
+        with tempfile.TemporaryDirectory() as d:
+            js = Path(d) / "helpers.js"
+            js.write_text("var window = {};\n" + m.group(1) + "\nvar T = window.DashboardText;\n"
+                          + "process.stdout.write(JSON.stringify(" + expr + "));\n", encoding="utf-8")
+            r = subprocess.run(["node", str(js)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_evidence_objects_render_as_text_and_links(self):
+        f = {"id": "x", "evidence": [
+            {"step": "3.2", "kind": "check", "label": "Total matches"},
+            {"step": "3.2", "kind": "shot", "src": "https://claude.ai/artifact/aaa#s"},
+            {"step": "4", "kind": "http", "label": "GET /api/x", "src": "javascript:alert(1)"},
+            {"step": "5", "kind": "shot", "src": "shots/5.png"}]}
+        items = self.run_text_helpers("T.evidenceItems(%s)" % json.dumps(f))
+        self.assertEqual(items, [
+            {"text": "step 3.2 check Total matches", "href": None},
+            {"text": "step 3.2 shot https://claude.ai/artifact/aaa#s", "href": "https://claude.ai/artifact/aaa#s"},
+            {"text": "step 4 http GET /api/x", "href": None},
+            {"text": "step 5 shot shots/5.png", "href": None}])
+        draft = self.run_text_helpers("T.bugDraftText(%s)" % json.dumps(f))
+        ev_line = next(l for l in draft.splitlines() if l.startswith("Evidence: "))
+        self.assertEqual(ev_line, "Evidence: step 3.2 check Total matches; step 3.2 shot "
+                         "https://claude.ai/artifact/aaa#s; step 4 http GET /api/x; step 5 shot shots/5.png")
+        self.assertNotIn("{", draft)
+
+    def test_store_line_follows_runtime_store(self):
+        src = TEMPLATE.read_text(encoding="utf-8")
+        self.assertIn('(this page only until you copy it)', src)
+        self.assertNotIn("D.stateStore", src)
+        self.assertIn('<button type="button" id="copy-state" hidden>', src)
+
     def test_end_to_end_render_of_rollup_fixture(self):
         fix = FIXTURES / "rollup"
         d = rollup.roll_up((fix / "catalogue.md").read_text(encoding="utf-8"), fix / "results",
