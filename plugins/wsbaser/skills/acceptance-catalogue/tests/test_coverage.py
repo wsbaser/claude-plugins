@@ -53,6 +53,37 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual((rc, err), (0, ""))
         self.assertTrue(out.startswith("coverage: complete"), out)
 
+    def name_endpoint(self, *more):
+        text = catalogue.upsert(self.cat.read_text(encoding="utf-8"),
+                                [{"family": "override", "layer": "api, ui", "priority": "P2",
+                                  "covers": ["ResetOverrideEndpoint", *more]}])
+        self.cat.write_text(text, encoding="utf-8")
+
+    def write_rules(self, rows):
+        head = "| Id | Area | Rule | Source | Code | Decision | Verified by |\n|---|---|---|---|---|---|---|\n"
+        (self.tmp / "rules.md").write_text("# rules\n\n" + head + rows, encoding="utf-8")
+
+    def test_l3_and_l4_rules_must_be_named(self):
+        self.write_rules("| BR-1 | a | r | S1 | agrees | standard | L2 X |\n"
+                         "| BR-2 | a | r | S1 | differs | standard | L1 w, L3 rows |\n"
+                         "| BR-3 | a | r | S1 | missing | standard | L4 warning shown |\n")
+        self.name_endpoint("BR-2")
+        rc, out, err = self.run_cli()
+        self.assertEqual(rc, 1, err)
+        self.assertEqual(out.count("MISSING"), 1, out)
+        self.assertIn("MISSING rules: BR-3", out)
+        self.name_endpoint("BR-3")
+        rc, out, err = self.run_cli()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("rules 2", out)
+
+    def test_bad_rules_file_is_exit_2(self):
+        (self.tmp / "rules.md").write_text("# rules\n\nno table\n", encoding="utf-8")
+        rc, out, err = self.run_cli()
+        self.assertEqual(rc, 2)
+        self.assertIn("rules.md", err)
+        self.assertNotIn("Traceback", err)
+
     def test_each_category_miss_is_reported(self):
         cases = [("validators", "PAYROLL_SHARE_RANGE"), ("warnings", "PartMonth"),
                  ("pages", "EmployeePage"), ("dialogs", "OverrideDialog")]

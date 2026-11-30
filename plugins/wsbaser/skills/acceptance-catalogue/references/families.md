@@ -32,7 +32,7 @@ Layer is a comma list of `api` and `ui`; `sql` steps ride with `api`. Oracle is 
 
 ## Coverage section
 
-After the table, one bullet per family naming the code items it covers. An item counts as named when its identifier appears as a whole word in a table row or a bullet. A bullet for a family that is not a row is an error.
+After the table, one bullet per family naming the code items it covers. An item counts as named when its identifier appears as a whole word in a table row or a bullet. Business rule ids (`BR-<n>`, from the module's `rules.md`) are items too: every rule verified at L3 or L4 must be named. A bullet for a family that is not a row is an error.
 
 ```text
 ## Coverage

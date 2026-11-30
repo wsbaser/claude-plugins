@@ -20,7 +20,7 @@ A collection of commands and agents for Claude Code that streamline development 
 | `/wsbaser:learn` | Extract session learnings to CLAUDE.md files |
 | `/wsbaser:thorough` | 3-pass verification checklist for correctness, edge cases, and maintainability |
 | `/wsbaser:generate-test-report` | Generate a comprehensive Allure-style HTML test report from browser test results in conversation |
-| `/wsbaser:module-pack` | Prepare a module for the acceptance harness: scaffold the hand-written part of its data pack (oracle.yaml, input template, invariant tests, source notes, coverage layout) and report what is still unfilled |
+| `/wsbaser:module-pack` | Prepare a module for the acceptance harness: research how its domain must work (law, standards, practice, user expectations), settle open rules with you on a review page, list where the code breaks a rule, then scaffold the hand-written part of its data pack (business rules, research dossier, oracle.yaml, input template, invariant tests, source notes, coverage layout) and report what is still unfilled |
 | `/wsbaser:calc-oracle` | Build a module's golden oracle cases from its oracle.yaml: drive public calculators and worked examples, cache dated responses, reconcile against the tie-breaker, write Golden/cases and reconciliation.md |
 | `/wsbaser:acceptance-catalogue` | Build a module's acceptance catalogue and check its coverage |
 | `/wsbaser:acceptance-dashboard` | Roll a module's signed acceptance runs, findings and golden results into one release-gate page |

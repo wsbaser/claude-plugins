@@ -7,6 +7,8 @@ Prints `MISSING <category>: <identifier>` per miss then `coverage: <n> missing` 
 `coverage: complete (...)` (exit 0). Usage or scan errors print `error: ...` to stderr (exit 2).
 A layout is {category: {repo: be|fe, dirs: [...], glob, pattern, require?, stem_contains?, exclude_stem?}}.
 Names are matched as whole tokens, case-sensitive; tokens come from catalogue.py only.
+When a rules.md (module-pack's business rules) lies next to the catalogue, every rule verified at
+L3 or L4 is a `rules` item too: its id (BR-<n>) must be named by a family.
 """
 import json
 import re
@@ -14,7 +16,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "acceptance-verify" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "module-pack" / "scripts"))
 import catalogue  # noqa: E402
+import pack_rules  # noqa: E402
 from catalogue import CatalogueError  # noqa: E402,F401
 
 _FE = ["7c.FrontEnd.Shared/Modules/Payroll", "7c.FrontEnd.Shared/Modules/HRM"]
@@ -105,6 +109,17 @@ def scan(layout, be, fe):
     return {name: _scan_category(name, spec, roots[spec["repo"]]) for name, spec in layout.items()}
 
 
+def rule_items(catalogue_path):
+    """Ids of the business rules the catalogue must name, or None when the module has no rules.md."""
+    path = Path(catalogue_path).parent / "rules.md"
+    if not path.is_file():
+        return None
+    try:
+        return pack_rules.acceptance_ids(pack_rules.load(path))
+    except pack_rules.RulesError as e:
+        raise CoverageError(f"{path}: {e}")
+
+
 def _tokens(text):
     out = set()
     for t in _TOKEN.findall(text):
@@ -154,6 +169,9 @@ def _main(argv):
     if not Path(cat).is_file():
         raise CoverageError(f"cannot read {cat}")
     found = scan(layout, be, fe)
+    rules = rule_items(cat)
+    if rules:
+        found["rules"] = rules
     missing = misses(found, named_tokens(Path(cat)))
     n = sum(len(v) for v in missing.values())
     if n == 0:
