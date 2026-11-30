@@ -50,7 +50,10 @@ Stage 4 of the acceptance flow is invoked as `/wsbaser:acceptance-verify <page> 
 
 ### Have everything the run needs before it starts
 
-The environment URL, tenant and login are asked at run time (the login from `## Acceptance Testing` in `CLAUDE.local.md` when present) and are never stored in the page or its run data. `--env` only names the place (`local`, or `<url>+<tenant>`); `scripts/scope.py` records the target, not the credentials, in `run.json`.
+The environment URL, tenant and login are asked at run time (the login from `## Acceptance Testing` in `CLAUDE.local.md` when present). What is recorded where:
+- The environment is never stored in the page's prepared run data (the `meta` the page is built from): a page is never tied to one environment.
+- The login and any credential are never stored anywhere: not in the page, run data, `run.json` or evidence. `scripts/scope.py` refuses an `--env` URL that carries a login, query or fragment.
+- The run record (`run.json` `env`) names where the run happened: `target`, plus `app` and `tenant` for a deployed run. `--env` is `local` or `<url>+<tenant>`; `scripts/scope.py` writes that record.
 
 A run that discovers halfway through that it has no login, or tests the wrong build, wastes the whole run. So check once, up front, that you have each of these:
 
