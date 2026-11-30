@@ -243,6 +243,7 @@ Give each issue to a subagent when there are several (they read code in parallel
    python <skill-dir>/scripts/finish.py <workdir>
    ```
    Fix every `error:`. It checks that every referenced file exists, that every fail has a cause, that every `product` failure of this run has a root cause, and that nothing looks like a credential. It writes the page and `publish.json`.
+   It also grades each step's evidence (`scripts/audit.py`, also runnable alone: `python <skill-dir>/scripts/audit.py <workdir>`; set `AV_CONTRACT_ENFORCED=1` to force the contract rule), marks `newlyFailing` / `newlyPassing` against the previous run, and writes `results/findings.json`. Read its `audit:`, `diff:` and `findings:` lines. A `product` failure takes `severity` (`wrong money`, `wrong state`, `wrong message`, `cosmetic`; default `wrong state`) from the step draft.
 3. Preview the page locally in the headless browser. A local copy needs `<!doctype html><meta charset="utf-8">` prepended, and a local static server so the evidence paths resolve. Check:
    - the Results tab;
    - one passed and one failed step on the Run tab;
@@ -258,6 +259,10 @@ Give each issue to a subagent when there are several (they read code in parallel
 
    Publish any further batches to the same `url` and `file_path` with the next `files` map. A batch can include `null` entries; they remove the earlier run's files. When `batches` is empty, publish the page alone.
 5. After every batch succeeded: `python <skill-dir>/scripts/finish.py <workdir> --mark-published`. The next publish then sends only new or changed files. Batches stay under 12 MB; one 42 MB publish failed with ECONNRESET.
+
+### 6a. Read the audit
+
+Every `invalid` step is rerun or explained, never argued away; a run with any `invalid` step is **not a pass** on the Results tab whatever the step statuses say. `weak` steps are listed with their reason. Grades and reason codes: `references/evidence.md`, "Evidence audit". Newly failing steps are regressions against the previous run: look at them first.
 
 ## Picking the next family (`--next`)
 
@@ -279,7 +284,10 @@ Lead with the verdict and the link. Then, in a few lines:
 - what was not verified, and why;
 - the records the run created.
 
-For each `product` failure, offer to file a bug sub-task under the story (summary starting `Bug:`, with repro, expected, actual, the AC, the evidence link, the root cause and the proposed fix). Then add it to `meta.knownIssues` and republish.
+- newly failing and newly passing steps against the previous run, and the audit result (any `invalid` step makes the run not a pass);
+- the findings by severity (`results/findings.json`), and for each: "Draft: Copy bug draft on the page".
+
+For each `product` failure, offer to file a bug sub-task under the story (summary starting `Bug:`, with repro, expected, actual, the AC, the evidence link, the root cause and the proposed fix). Add it to `meta.knownIssues` and republish only after the user has filed it and says so. Filing a ticket is offered in the report and never done by this skill. Apply a proposed fix only when the user asks.
 
 ## What makes the evidence trustworthy
 

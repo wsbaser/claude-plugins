@@ -1,0 +1,103 @@
+{
+  "meta": {
+    "ticket": "payroll:canary-lite",
+    "ticketUrl": "",
+    "title": "Canary lite",
+    "sliceLabel": "FE + BE",
+    "scope": "family",
+    "family": "payroll:canary-lite",
+    "appBase": "",
+    "alias": "",
+    "storageKey": "payroll-canary-lite"
+  },
+  "domain": {
+    "figures": [
+      {
+        "h": "From gross to net",
+        "html": "<figure class=\"fig\"><div class=\"fig-scroll\"><svg class=\"dg dg-run\" role=\"img\" aria-label=\"Before and now\" viewBox=\"0 0 1040 300\"><rect x=\"10\" y=\"10\" width=\"100\" height=\"40\"/></svg></div><figcaption>Gross pay becomes net pay.</figcaption></figure>"
+      }
+    ]
+  },
+  "phases": [
+    {
+      "t": "Calculate",
+      "d": "Check the API and the database."
+    },
+    {
+      "t": "Screen",
+      "d": "Check the screen."
+    }
+  ],
+  "steps": [
+    {
+      "id": "1.1",
+      "ph": 0,
+      "t": "Request the preview",
+      "ac": [
+        "AC1"
+      ],
+      "layer": "api",
+      "d": "Call the preview endpoint.",
+      "e": "200 OK with a gross of 600000.",
+      "b": "The API is the source."
+    },
+    {
+      "id": "1.2",
+      "ph": 0,
+      "t": "Read the stored row",
+      "ac": [
+        "AC1"
+      ],
+      "layer": "sql",
+      "d": "Query the preview row.",
+      "e": "The stored gross is 600000.",
+      "b": "The database holds what the API returned."
+    },
+    {
+      "id": "2.1",
+      "ph": 1,
+      "t": "See it on screen",
+      "ac": [
+        "AC1"
+      ],
+      "layer": "ui",
+      "d": "Open the preview screen.",
+      "e": "The screen shows 600000.",
+      "b": "The clerk reads the screen."
+    }
+  ],
+  "key": {
+    "tab": "Expected amounts",
+    "title": "Answer sheet",
+    "cols": [
+      "Gross"
+    ],
+    "colAc": [
+      "AC1"
+    ],
+    "rows": [
+      {
+        "step": "2.1",
+        "context": "Employee A",
+        "items": [
+          {
+            "text": "600000",
+            "oracle": "rsk-2026#600000-4-100",
+            "tag": "exc",
+            "why": "gross from the rate table"
+          }
+        ]
+      }
+    ]
+  },
+  "ac": {
+    "AC1": [
+      "The preview is stored and shown as calculated",
+      [
+        "1.1",
+        "1.2",
+        "2.1"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "2.1",
+  "layer": "ui",
+  "status": "pass",
+  "method": "asserted",
+  "started": "2026-11-01T15:21:03Z",
+  "ms": 5000,
+  "checks": [
+    {
+      "what": "Total",
+      "expected": "600000",
+      "actual": "600000",
+      "ok": true
+    }
+  ],
+  "shots": [
+    {
+      "src": "evidence/r1/2.1.png",
+      "at": "2026-11-01T15:21:06Z"
+    }
+  ],
+  "http": [
+    {
+      "method": "POST",
+      "url": "/api/journals",
+      "status": 201,
+      "ms": 80,
+      "req": "{}",
+      "res": "{\"id\": 4}"
+    }
+  ],
+  "contractChecked": false,
+  "records": [
+    {
+      "label": "Journal AT-J4",
+      "kind": "created"
+    }
+  ]
+}

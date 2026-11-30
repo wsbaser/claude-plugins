@@ -1,0 +1,29 @@
+{
+  "id": "1.1",
+  "layer": "api",
+  "status": "pass",
+  "method": "asserted",
+  "checks": [
+    {
+      "what": "Status",
+      "actual": "201",
+      "ok": true
+    }
+  ],
+  "http": [
+    {
+      "method": "POST",
+      "url": "/api/journals",
+      "status": 201,
+      "ms": 80,
+      "req": "{}",
+      "res": "{\"id\": 4}"
+    }
+  ],
+  "records": [
+    {
+      "label": "Journal AT-J4",
+      "kind": "created"
+    }
+  ]
+}

@@ -30,6 +30,7 @@
 
 - `user` describes the account, e.g. "configured test account" or a role. It is never a password, and it is not an email address either unless the config says that's fine.
 - `partial: true` re-runs only some steps. Earlier results of the other steps are kept, together with their published evidence.
+- `finish.py` also adds `suffix` (the run's record suffix, when set), `"audit"` (`{valid, weak, invalid, notAPass, invalidSteps}`), `newlyFailing` and `newlyPassing` (step ids against the previous run), and `diffBase` (`{id, finished}` of that run, or null). The baseline is `results/previous/run.json` (`{id, finished, steps: {<id>: <status>}}`), written by `finish.py --mark-published` for final runs only.
 - `finish.py` adds `previous` (a short history of earlier runs) by itself.
 
 ## results/steps/&lt;id&gt;.json
@@ -81,6 +82,13 @@
 | `workarounds` | Names of the environment patches that changed this step's requests. |
 
 `run.json` may also carry `"inProgress": true` (a progress publish after a phase: the verdict reads "Run in progress", and steps without a result are not flagged) and `"workarounds": [{ "name": "journal-date", "what": "fills the journal date the deployed frontend leaves out" }]`.
+
+Step fields added by the audit and findings: `audit` (`{ "grade": "valid|weak|invalid", "reasons": [{ "code", "text" }] }`, written by `finish.py`), `clipDropped` (why `clipcheck.py --apply` removed a clip), `contractChecked` (`true` once the step's requests were checked against the contract) and `severity` (`wrong money`, `wrong state`, `wrong message` or `cosmetic`; default `wrong state`; set in the step draft, read for `product` failures).
+
+## results/findings.json
+
+`results.findings` in the page and `results/findings.json` on disk: one entry per `product` issue (a failing step with no `issue` gets `step-<id>`), written by `finish.py`:
+`{ id, issue, severity, steps, violates, expected: {text, source}, actual, repro: {step, title, instruction, data}, evidence, where, families, rootCause, bugDraft: {summary, repro, expected, actual, whereToStart} }`. `severity` is the worst of the grouped steps; `families` adds each rca entry's optional `affects`; `bugDraft.summary` starts `Bug:`. The page's **Copy bug draft** button copies the draft; filing it is the user's.
 
 ## results/rca.json
 

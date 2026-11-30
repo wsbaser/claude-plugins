@@ -3,6 +3,8 @@
 
 Usage: python audit.py <workdir>
 
+AV_CONTRACT_ENFORCED=1 in the environment forces `not-contract-checked` to grade invalid.
+
 Reads results/steps/*.json, writes `audit: {grade, reasons}` into each file and prints one line per
 step (`<id> [<layer>]: <grade>`, then one indented line per reason). Exit 0 always: refusing to build
 a page that holds a credential is finish.py's job.
@@ -10,6 +12,7 @@ a page that holds a credential is finish.py's job.
 The grade is the worst reason's grade. Reasons never repeat a credential, only say where it was found.
 """
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -190,7 +193,8 @@ def main():
     run = read_run(wd)
     if not run.get("id"):
         run = {**run, "id": wd.name}
-    audits = audit_workdir(wd, run)
+    enforced = CONTRACT_ENFORCED or os.environ.get("AV_CONTRACT_ENFORCED") == "1"
+    audits = audit_workdir(wd, run, enforced)
     for path in sorted((wd / "results" / "steps").glob("*.json")):
         step = json.loads(path.read_text(encoding="utf-8"))
         sid = str(step.get("id", path.stem))

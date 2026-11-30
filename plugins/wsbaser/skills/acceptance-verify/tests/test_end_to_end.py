@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from audit_fixtures import clean_api_step
 from helpers import FIXTURES, run_script
 
 
@@ -77,6 +78,38 @@ class EndToEnd(unittest.TestCase):
                          {"1.1": "pass", "1.2": "pass", "2.1": "pass"})
         self.assertEqual(final["steps"]["1.1"]["layer"], "api")
         self.assertEqual(final["run"]["id"], "r-2")
+
+    def finish(self, wd, *args):
+        rc, out, err = run_script("finish.py", wd, *args)
+        self.assertEqual(rc, 0, out + err)
+        return out
+
+    def test_bad_evidence_run_is_not_a_pass_and_diffs(self):
+        wd = self.tmp / "regress"
+        wd.mkdir()
+        shutil.copy(FIXTURES / "three-layer" / "run-data.json", wd / "run-data.json")
+        self.put(wd / "results" / "run.json", {"id": "r-1", "finished": "2026-11-01T15:30:00Z"})
+        self.put(wd / "results" / "steps" / "1.1.json", clean_api_step(id="1.1"))
+        self.finish(wd)
+        self.finish(wd, "--mark-published")
+
+        self.put(wd / "results" / "run.json", {"id": "r-2", "finished": "2026-11-02T15:30:00Z"})
+        self.put(wd / "results" / "steps" / "1.1.json", clean_api_step(
+            id="1.1", status="fail", cause="product", issue="Gross differs", severity="wrong money",
+            summary="Gross is wrong.", checks=[{"what": "gross", "expected": "600000", "actual": "590000", "ok": False}]))
+        self.put(wd / "results" / "rca.json", [{"issue": "Gross differs", "rootCause": {
+            "summary": "Rounding drops 10000.", "confidence": "high", "proof": "code reading only", "where": ["Calc.cs:10"]},
+            "fix": {"notProposed": "test"}}])
+        self.finish(wd)
+
+        final = json.loads((wd / "run-data.final.json").read_text(encoding="utf-8"))["results"]
+        self.assertEqual(final["run"]["newlyFailing"], ["1.1"])
+        found = json.loads((wd / "results" / "findings.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["severity"], "wrong money")
+        self.assertTrue(found[0]["bugDraft"]["summary"].startswith("Bug:"))
+        page = wd / "payroll:canary-lite-acceptance.html"
+        self.assertIn("Copy bug draft", page.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -98,6 +98,21 @@ Keep request and response bodies, but before writing them:
 - replace values of `password`, `token`, `access_token`, `refresh_token`, `secret` and `apiKey` with `"[redacted]"`;
 - keep personal data out. Use the run's own `AT …` records; they hold no real customer data.
 
+## Evidence audit
+
+`finish.py` (and `scripts/audit.py <workdir>`, one `<id> [<layer>]: <grade>` line per step, then one indented line per reason) grades each step `valid`, `weak` or `invalid`: the worst reason wins. An `invalid` step makes the run not a pass.
+
+| Code | Grade | Triggers when |
+|---|---|---|
+| `no-pair` | invalid | asserted pass, and no check holds both an expected and an actual value |
+| `partial-pair` | weak | asserted pass where some checks lack the pair |
+| `shot-outside-window` | invalid | a `ui` shot's `at` is outside the step's `started` to `started + ms` window (2 s slack) |
+| `no-timestamp` | weak | a `ui` pass/fail step's proof shot has no `at` |
+| `not-contract-checked` | weak (invalid once enforced) | a `ui` step has `http` entries and `contractChecked` is not `true`; enforced when `scripts/contract_schema` exists or `AV_CONTRACT_ENFORCED=1` |
+| `foreign-record` | invalid | a created record's label lacks the run's suffix (or the `AT` token) |
+| `clip-dropped` | weak | `clipcheck.py --apply` removed a damaged clip |
+| `credential` | invalid | a credential-looking string in the step or its `-http-` files; `finish.py` refuses to build |
+
 ## Files and names
 
 ```

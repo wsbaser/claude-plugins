@@ -39,6 +39,24 @@ class SkillDocs(unittest.TestCase):
         self.assertIn("no screencast", section)
         self.assertIn("api.py sql", text)
 
+    def test_audit_diff_findings_docs(self):
+        text = read("SKILL.md")
+        for s in ("scripts/audit.py", "newlyFailing", "findings.json", "Copy bug draft", "not a pass",
+                  "Filing a ticket is offered in the report and never done by this skill",
+                  "only after the user has filed it"):
+            self.assertIn(s, text)
+        self.assertNotIn("Then add it to `meta.knownIssues` and republish.", text)
+        results = read("references/results.md")
+        for s in ('"audit"', "newlyFailing", "findings.json", "severity"):
+            self.assertIn(s, results)
+
+    def test_evidence_audit_section_names_every_code(self):
+        text = read("references/evidence.md")
+        section = re.search(r"## Evidence audit.*?(?=\n## |\Z)", text, re.S).group(0)
+        for code in ("no-pair", "partial-pair", "shot-outside-window", "no-timestamp", "not-contract-checked",
+                     "foreign-record", "clip-dropped", "credential"):
+            self.assertIn(code, section)
+
 
 if __name__ == "__main__":
     unittest.main()

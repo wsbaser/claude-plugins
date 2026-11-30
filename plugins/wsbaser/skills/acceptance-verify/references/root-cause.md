@@ -75,6 +75,10 @@ The page shows three panels per failure: **What went wrong** (red: expected, act
 - Don't repeat the expected/actual in the root cause, or the root cause in the fix: each panel says its own thing.
 - `verified` states what was run and what it showed. If nothing ran, leave it empty; the page then says "Not verified by running it".
 
+## Severity
+
+Give each `product` step draft a `severity`: `wrong money`, `wrong state`, `wrong message` or `cosmetic` (default `wrong state`). It orders the findings and goes into the bug draft; issues shared by several steps take the worst.
+
 ## results/rca.json
 
 One entry per analysed issue. `finish.py` copies `rootCause` and `fix` into `failure` on every step the entry names (by `issue` title, or by `steps`).
@@ -117,6 +121,7 @@ One entry per analysed issue. `finish.py` copies `rootCause` and `fix` into `fai
 
 | Field | Rule |
 |---|---|
+| `affects` | Optional list of other families this root cause also breaks. Carried onto the failure and into the finding's `families`. |
 | `issue` / `steps` | At least one. `issue` matches the steps' `issue` title exactly; `steps` lists ids. Both together: the union. |
 | `rootCause.summary` | Required. One or two sentences naming the defect and why it happens, not the symptom. |
 | `rootCause.chain` | Symptom first, cause last, one hop per entry, each with its evidence (`file:line`, a request, a row). |
