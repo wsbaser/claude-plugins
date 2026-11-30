@@ -1096,6 +1096,7 @@ function evHtml(s) {
     "</span>" +
     methodChip(r) +
     causeChip(r) +
+    auditChip(r.audit) +
     (r.retry
       ? '<span class="meth observed" title="Did not hold on the first look, held on a second">retried</span>'
       : "") +
@@ -1236,7 +1237,7 @@ function findingsHtml() {
     '<p class="cap">Filing is your decision: the skill only offers it.</p>' +
     list.map(function (f) {
       var v = f.violates, ex = f.expected || {};
-      return '<div class="finding"><div class="finding-head"><span class="sev sev-' + esc(slug(f.severity)) + '">' + esc(f.severity) + "</span> <h3>" + esc(f.issue) + "</h3></div>" +
+      return '<div class="finding"><div class="finding-head"><span class="sev sev-' + esc(slug(f.severity)) + '">' + esc(f.severity || '') + "</span> <h3>" + esc(f.issue || '') + "</h3></div>" +
         (v ? '<p class="cap">Violates ' + esc(v.kind + " " + v.ref) + (v.text ? ": " + esc(v.text) : "") + "</p>" : "") +
         '<p><b>Expected</b> ' + esc(ex.text || "") + (ex.source ? ' <span class="cap">(' + esc(ex.source) + ")</span>" : "") + "</p>" +
         "<p><b>Actual</b> " + esc(f.actual || "") + "</p>" +
@@ -1244,11 +1245,11 @@ function findingsHtml() {
         '<div class="chips">' + (f.steps || []).map(chip).join("") + "</div>" +
         ((f.evidence || []).length
           ? '<p class="finding-ev">' + f.evidence.map(function (e) {
-              return '<a href="#" data-go="' + esc(e.step) + '">' + esc(e.kind + (e.label ? ": " + e.label : e.src ? ": " + e.src : "")) + "</a>";
+              return '<a href="#" data-go="' + esc(e.step || '') + '">' + esc(e.kind + (e.label ? ": " + e.label : e.src ? ": " + e.src : "")) + "</a>";
             }).join(" · ") + "</p>"
           : "") +
         ((f.families || []).length ? '<p class="cap">Families: ' + f.families.map(esc).join(", ") + "</p>" : "") +
-        '<button class="vbtn bug" data-bug="' + esc(f.id) + '" title="Copies a bug draft as plain text">Copy bug draft</button></div>';
+        '<button class="vbtn bug" data-bug="' + esc(f.id || "") + '" title="Copies a bug draft as plain text">Copy bug draft</button></div>';
     }).join("") + "</div>";
 }
 // Steps that fail for one reason (results issue) show as one item, not one red card per step.

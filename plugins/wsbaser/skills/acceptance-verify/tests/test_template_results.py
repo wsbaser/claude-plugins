@@ -60,6 +60,10 @@ class ResultsTemplate(unittest.TestCase):
         self.assertRegex(src, r"bad\s*\?\s*\"Not a pass: \"")
         self.assertEqual(len(re.findall(r"Not a pass", src)), 1)
 
+    def test_step_card_header_calls_audit_chip(self):
+        src = TEMPLATE.read_text(encoding="utf-8")
+        self.assertRegex(src, r"causeChip\(r\)\s*\+\s*auditChip\(r\.audit\)")
+
 
 if __name__ == "__main__":
     unittest.main()
