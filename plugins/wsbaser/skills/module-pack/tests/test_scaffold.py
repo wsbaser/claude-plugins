@@ -13,6 +13,26 @@ CORE = "_7c.Inventory.Costing.FifoCosting.Plan"
 INPUT = "_7c.Inventory.Costing.CostingInput"
 
 
+RULES = """# inventory business rules
+
+## Scope
+
+- costing: cost of goods sold
+- `reversal`: undoing a posting
+
+## Rules
+
+| Id | Area | Rule | Source | Code | Decision | Verified by |
+|---|---|---|---|---|---|---|
+| BR-1 | costing | Oldest layers are consumed first | S1 para 27 | agrees Fifo.cs:10 | standard | L1 worked, L2 A |
+| BR-2 | reversal | A reversal restores the layers | S3 ch. 4 | differs Ledger.cs:88 | owner inventory-business-rules#BR-2 | L3 layers after reversal |
+
+## Open questions
+
+Review inventory-business-rules, settled.
+"""
+
+
 class Repo:
     """A throwaway BE + FE layout for one module."""
 
@@ -58,6 +78,9 @@ def fill_everything(repo):
     (repo.golden / "templates" / "input.json").write_text('{"Year": "{{rateYear}}"}', encoding="utf-8")
     inv = next(repo.golden.glob("*InvariantTests.cs"))
     inv.write_text(re.sub(r"\s*//\s*TODO.*|\(Skip = \"TODO[^\"]*\"\)", "", inv.read_text()), encoding="utf-8")
+    (repo.accept / "rules.md").write_text(RULES, encoding="utf-8")
+    (repo.accept / "domain" / "dossier.md").write_text(
+        "# dossier\n\n## costing\n\nIAS 2 para 25.\n\n## reversal\n\nPractice.\n", encoding="utf-8")
     src = repo.accept / "oracle" / "sources" / "sources.md"
     src.write_text("# sources\n\n| Source | Kind |\n|---|---|\n| IAS 2 | worked-example |\n", encoding="utf-8")
     layout = repo.accept / "coverage-layout.json"
@@ -89,6 +112,8 @@ class InitTest(unittest.TestCase):
         for p in [self.repo.golden / "oracle.yaml",
                   self.repo.golden / "templates" / "input.json",
                   self.repo.golden / "InventoryInvariantTests.cs",
+                  self.repo.accept / "rules.md",
+                  self.repo.accept / "domain" / "dossier.md",
                   self.repo.accept / "oracle" / "sources" / "sources.md",
                   self.repo.accept / "coverage-layout.json"]:
             self.assertTrue(p.is_file(), p)
@@ -177,6 +202,15 @@ class InitTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertFalse(self.repo.golden.exists())
         self.assertTrue((self.repo.accept / "oracle" / "sources" / "sources.md").is_file())
+        self.assertTrue((self.repo.accept / "rules.md").is_file())
+
+    def test_research_files_first_then_the_be_half(self):
+        run_script("scaffold.py", "init", "inventory", "--fe", self.repo.fe)
+        (self.repo.accept / "rules.md").write_text(RULES, encoding="utf-8")
+        code, out, err = self.repo.init("--invariant", "a")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((self.repo.accept / "rules.md").read_text(), RULES)
+        self.assertIn(f"kept {self.repo.accept / 'rules.md'} (exists)", out)
 
     def test_input_errors(self):
         cases = [
@@ -214,6 +248,8 @@ class StatusTest(unittest.TestCase):
         self.assertRegex(out, r"InventoryInvariantTests\.cs.*todo \(2 skipped\)")
         self.assertRegex(out, r"input\.json.*todo")
         self.assertRegex(out, r"sources\.md.*todo")
+        self.assertRegex(out, r"rules\.md: not ready")
+        self.assertRegex(out, r"dossier\.md.*todo")
         self.assertRegex(out, r"coverage-layout\.json.*todo")
         self.assertRegex(out, r"csproj.*missing content item")
         self.assertIn("pack: not ready", out)
@@ -232,6 +268,50 @@ class StatusTest(unittest.TestCase):
         self.assertIn("check: OK", out)
         self.assertIn("pack: ready", out)
         self.assertIn("calc-oracle", out)
+
+    def ready_repo(self):
+        self.repo.init("--invariant", "a")
+        fill_everything(self.repo)
+        return self.repo.accept / "rules.md"
+
+    def test_ready_pack_lists_rules_and_findings(self):
+        self.ready_repo()
+        code, out, err = self.repo.status()
+        self.assertEqual(code, 0, out + err)
+        self.assertRegex(out, r"rules\.md: ok \(2 rules\)")
+        self.assertIn("finding BR-2: code differs Ledger.cs:88", out)
+
+    def test_rule_problems_block_the_pack(self):
+        cases = [
+            ("| standard | L1 worked, L2 A |", "| open | L1 worked, L2 A |", "decision is open"),
+            ("L2 A |", "L2 Nope |", "L2 test Nope is not in the invariant test class"),
+            ("agrees Fifo.cs:10", "unknown", "code is unknown"),
+            ("agrees Fifo.cs:10", "looks fine", "code must start with"),
+            ("| S1 para 27 |", "|  |", "source is empty"),
+            ("| BR-2 | reversal |", "| BR-1 | reversal |", "duplicate id"),
+            ("| BR-2 | reversal |", "| BR-2 | costing |", "scope area reversal: no rule"),
+            ("| BR-2 | reversal |", "| BR-2 | pricing |", "is not in Scope"),
+            ("L3 layers after reversal", "manual check", "must start with L1, L2, L3 or L4"),
+            ("owner inventory-business-rules#BR-2", "owner said so", "decision must be"),
+            ("Review inventory-business-rules, settled.", "TODO", "TODO outside the table"),
+            ("| Id | Area | Rule |", "| Id | Rule | Area |", "unreadable"),
+        ]
+        rules = self.ready_repo()
+        for old, new, needle in cases:
+            with self.subTest(needle=needle):
+                self.assertIn(old, RULES)
+                rules.write_text(RULES.replace(old, new), encoding="utf-8")
+                code, out, err = self.repo.status()
+                self.assertEqual(code, 1, out + err)
+                self.assertIn(needle, out)
+                self.assertNotIn("Traceback", err)
+
+    def test_every_area_needs_a_dossier_section(self):
+        self.ready_repo()
+        (self.repo.accept / "domain" / "dossier.md").write_text("# dossier\n\n## costing\n", encoding="utf-8")
+        code, out, _ = self.repo.status()
+        self.assertEqual(code, 1)
+        self.assertIn("scope area reversal: no '## reversal' section in the research dossier", out)
 
     def test_bad_yaml_is_reported_not_raised(self):
         self.repo.init()

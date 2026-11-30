@@ -6,6 +6,8 @@ A module's data pack lives in two repos. The **recipe** is written once per modu
 
 | File | Repo | Holds | Read by |
 |---|---|---|---|
+| `tests/acceptance/<module>/rules.md` | FE | the functional areas under test (Scope) and the business rules: source, what the code does, the owner's decision, where each is verified | module-pack (invariants, oracle rows), acceptance-catalogue (`coverage.py`) |
+| `tests/acceptance/<module>/domain/dossier.md` | FE | the research behind the rules, per area: sources read, quotes, worked examples, edge cases, what was not found | you, and anyone questioning a rule |
 | `<Module>.Tests/Golden/oracle.yaml` | BE | module, `pureCore`, `inputType`, `tieBreaker`, the `sources` and how each is driven | calc-oracle, golden-tests |
 | `<Module>.Tests/Golden/templates/input.json` | BE | one serialised input with `{{var}}` placeholders | calc-oracle |
 | `<Module>.Tests/Golden/<Module>InvariantTests.cs` | BE | the L2 rules, hand-written once | `dotnet test` |
@@ -27,4 +29,4 @@ A module's data pack lives in two repos. The **recipe** is written once per modu
 
 ## Order
 
-`module-pack` → `calc-oracle` (approve `reconciliation.md`) → `golden-tests` → `acceptance-catalogue` (approve the catalogue) → `acceptance-prepare` → `acceptance-verify` → `acceptance-dashboard`.
+`module-pack` (research, owner review of open rules, then the recipe) → `calc-oracle` (approve `reconciliation.md`) → `golden-tests` → `acceptance-catalogue` (approve the catalogue) → `acceptance-prepare` → `acceptance-verify` → `acceptance-dashboard`.

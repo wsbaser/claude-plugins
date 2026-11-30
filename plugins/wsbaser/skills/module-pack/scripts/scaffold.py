@@ -6,8 +6,9 @@
     scaffold.py status <module> [--tests <BE test project dir>] [--fe <FE repo>]
 
 init writes only files that do not exist yet and never overwrites one. It writes the recipe part
-of the pack (oracle.yaml, its input template, the invariant test class, the oracle source notes and,
-for a module without a built-in coverage layout, coverage-layout.json); the skills generate the rest.
+of the pack (the business rules and research dossier, oracle.yaml, its input template, the invariant
+test class, the oracle source notes and, for a module without a built-in coverage layout,
+coverage-layout.json); the skills generate the rest.
 status prints one line per pack file: missing, todo (<n>) or ok, then `pack: ready` (exit 0) or
 `pack: not ready` (exit 1). Usage and input errors print `error: ...` to stderr (exit 2).
 """
@@ -25,6 +26,8 @@ for _p in (SKILLS / "calc-oracle" / "scripts", SKILLS / "acceptance-catalogue" /
 from check_oracle import check  # noqa: E402
 from coverage import LAYOUTS  # noqa: E402
 from miniyaml import YamlError, load_file  # noqa: E402
+
+import pack_rules  # noqa: E402
 
 MARKER = "TODO"
 MODULE_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -64,7 +67,9 @@ def paths(module, tests=None, fe=None):
                 ("invariants", golden / f"{pascal(module)}InvariantTests.cs")]
     if fe is not None:
         accept = Path(fe) / "tests" / "acceptance" / module
-        out.append(("sources", accept / "oracle" / "sources" / "sources.md"))
+        out += [("rules", accept / "rules.md"),
+                ("dossier", accept / "domain" / "dossier.md"),
+                ("sources", accept / "oracle" / "sources" / "sources.md")]
         if module not in LAYOUTS:
             out.append(("layout", accept / "coverage-layout.json"))
     return out
@@ -102,6 +107,8 @@ def contents(module, args):
                                                "where a row's vars go"}) + "\n"
         out["invariants"] = _fill("InvariantTests.cs.tmpl", tokens)
     if args.fe is not None:
+        out["rules"] = _fill("rules.md.tmpl", {"MODULE": module})
+        out["dossier"] = _fill("dossier.md.tmpl", {"MODULE": module})
         out["sources"] = _fill("sources.md.tmpl", {"MODULE": module})
         out["layout"] = (ASSETS / "coverage-layout.json.tmpl").read_text(encoding="utf-8")
     return out
@@ -162,10 +169,32 @@ def _csproj_line(tests):
             "(golden-tests/references/generated-tests.md)"), False
 
 
-def _file_line(label, path):
+def _rules_lines(path, text, related):
+    """Status lines for rules.md: the check result, then every problem and every finding."""
+    try:
+        rules = pack_rules.parse(text)
+    except pack_rules.RulesError as e:
+        return [f"rules {path}: unreadable ({e})"], False
+    texts = {k: p.read_text(encoding="utf-8-sig", errors="replace") if p.is_file() else None
+             for k, p in related.items()}
+    errs = pack_rules.problems(rules, pack_rules.scope(text), texts.get("invariants"), texts.get("dossier"))
+    todo = text.count(MARKER)
+    if todo and not any(MARKER in e for e in errs):
+        errs.append(f"{todo} {MARKER} outside the table")
+    found = pack_rules.findings(rules)
+    head = f"rules {path}: " + (f"not ready ({len(errs)} problems)" if errs else f"ok ({len(rules)} rules)")
+    lines = [head] + [f"  {e}" for e in errs]
+    lines += [f"  finding {r.id}: code {r.code}" for r in found]
+    return lines, not errs
+
+
+def _file_line(label, path, related=None):
     if not path.is_file():
         return f"{label} {path}: missing", False
     text = path.read_text(encoding="utf-8-sig", errors="replace")
+    if label == "rules":
+        lines, ok = _rules_lines(path, text, related or {})
+        return "\n".join(lines), ok
     if label == "invariants":
         n = text.count(SKIP_TODO)
         return (f"{label} {path}: todo ({n} skipped)", False) if n else (f"{label} {path}: ok", True)
@@ -190,8 +219,10 @@ def _file_line(label, path):
 def status(args):
     ready = True
     missing = False
-    for label, path in paths(args.module, args.tests, args.fe):
-        line, ok = _file_line(label, path)
+    all_paths = paths(args.module, args.tests, args.fe)
+    related = {k: p for k, p in all_paths if k in ("invariants", "dossier")}
+    for label, path in all_paths:
+        line, ok = _file_line(label, path, related)
         missing = missing or line.endswith(": missing")
         ready = ready and ok
         print(line)

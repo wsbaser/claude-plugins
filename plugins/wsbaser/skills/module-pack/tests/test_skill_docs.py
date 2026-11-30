@@ -31,13 +31,29 @@ class SkillDocsTest(unittest.TestCase):
 
     def test_required_phrases(self):
         for n in ["never overwrite", "never invent", "calc-oracle", "pack: ready", ".Tests",
-                  "pure core", "status", "rateYear"]:
+                  "pure core", "status", "rateYear", "wsbaser:review-page", "Review settled",
+                  "references/research.md", 'model: "fable"', "finding", "dossier", "Scope",
+                  "never decide an ambiguous rule"]:
             self.assertIn(n.lower(), self.skill.lower(), n)
+
+    def test_research_reference(self):
+        text = (SKILL_DIR / "references" / "research.md").read_text(encoding="utf-8")
+        for n in ["Law and regulation", "Standards", "Established practice", "users' expectations",
+                  "saturation", "Searched and not found", "/wsbaser:review-page", "Review settled",
+                  'model: "fable"', "never edit product code", "caller-supplied issues",
+                  "business rule", "dossier.md"]:
+            self.assertIn(n, text, n)
+
+    def test_decide_has_the_business_rule_kind(self):
+        kind = (SKILLS / "decide" / "kinds" / "business-rule.md").read_text(encoding="utf-8")
+        self.assertRegex(kind, r"^---\nwhen: .+\n---\n")
 
     def test_reference_covers_every_skill(self):
         for s in ["calc-oracle", "golden-tests", "acceptance-catalogue", "acceptance-prepare",
                   "acceptance-verify", "acceptance-dashboard"]:
             self.assertIn(s, self.ref, s)
+        for f in ["rules.md", "domain/dossier.md"]:
+            self.assertIn(f, self.ref, f)
 
     def test_readme_row(self):
         readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
