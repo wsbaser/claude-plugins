@@ -40,7 +40,7 @@ internal sealed class TypeReader
             {
                 continue;
             }
-            foreach (var property in PublicProperties(type).Where(p => !HasAttribute(p, "JsonIgnoreAttribute")))
+            foreach (var property in PublicProperties(type).Where(p => !IsIgnored(p)))
             {
                 foreach (var referenced in Referenced(property.PropertyType))
                 {
@@ -70,7 +70,7 @@ internal sealed class TypeReader
         var fields = new List<Field>();
         foreach (var property in PublicProperties(type))
         {
-            if (HasAttribute(property, "JsonIgnoreAttribute"))
+            if (IsIgnored(property))
             {
                 continue;
             }
@@ -164,6 +164,14 @@ internal sealed class TypeReader
             }
         }
     }
+
+    /// <summary>
+    /// [JsonIgnore] drops a property only with no Condition or Condition = Always (1); WhenWritingNull and
+    /// WhenWritingDefault only affect serialization, so clients still send the property in a request.
+    /// </summary>
+    private static bool IsIgnored(PropertyInfo property) =>
+        Attribute(property, "JsonIgnoreAttribute") is { } ignore
+        && ignore.NamedArguments.FirstOrDefault(a => a.MemberName == "Condition").TypedValue.Value is null or 1;
 
     private static bool IsRequired(PropertyInfo property) =>
         HasAttribute(property, "RequiredMemberAttribute")
