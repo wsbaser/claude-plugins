@@ -137,11 +137,18 @@ class Contract(unittest.TestCase):
         self.assertEqual(self.check(preview(currency="isk")), [])
         self.assertEqual(self.check(preview(currency=0)), [])
 
-    def test_query_enum_as_string_and_unknown_query(self):
-        v = self.check(listing("/api/demo/payslips?period=2026-11&kind=Bonus&page=1"))
-        self.assertEqual([x["rule"] for x in v], ["enum-as-string"])
+    def test_query_enum_names_and_unknown_query(self):
+        self.assertEqual(self.check(listing("/api/demo/payslips?period=2026-11&kind=Bonus&page=1")), [])
+        self.assertEqual(self.check(listing("/api/demo/payslips?period=2026-11&kind=bonus&page=1")), [])
+        v = self.check(listing("/api/demo/payslips?period=2026-11&kind=Holiday&page=1"))
+        self.assertEqual([x["rule"] for x in v], ["enum-value"])
         self.assertEqual(v[0]["at"], "?kind")
-        self.assertIn('query parameter "kind" sends enum PayKind', v[0]["message"])
+        self.assertTrue(
+            v[0]["message"].endswith('query parameter "kind" is "Holiday", not a value of enum PayKind'),
+            v[0]["message"],
+        )
+        v = self.check(listing("/api/demo/payslips?period=2026-11&kind=7"))
+        self.assertEqual([x["rule"] for x in v], ["enum-value"])
         v = self.check(listing("/api/demo/payslips?perod=2026-11&kind=1&page=1"))
         self.assertEqual([x["rule"] for x in v], ["unknown-query", "missing-query"])
         self.assertEqual(v[0]["at"], "?perod")

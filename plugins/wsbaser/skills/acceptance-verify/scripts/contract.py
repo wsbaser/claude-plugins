@@ -132,7 +132,11 @@ class _Checker:
     # --- enums (shared by body and query) ---
 
     def enum(self, spec, at, label, value, from_query):
-        """Check an enum value; value is the JSON value, or the raw string for a query parameter."""
+        """Check an enum value; value is the JSON value, or the raw string for a query parameter.
+
+        A name is accepted (any case) for a string-encoded enum and in the query, where ASP.NET's
+        EnumConverter binds names; a number-encoded enum in a JSON body rejects names (enum-as-string).
+        """
         key = spec.get("enum")
         enum = self.schema.get("enums", {}).get(key)
         if enum is None:
@@ -147,7 +151,7 @@ class _Checker:
             members = all(n.lower() in by_lower for n in names)
             if from_query and INT_RE.match(value):
                 number = int(value)
-            elif encoding == "string":
+            elif encoding == "string" or from_query:  # ASP.NET binds query enums by name too
                 if not members:
                     self.add("enum-value", at, f"one of {', '.join(values)}", json.dumps(value),
                              f"{label} is {json.dumps(value)}, not a value of enum {key}")
