@@ -16,3 +16,6 @@ __pycache__/
 .superpowers/
 
 .ask-jenny/
+# .NET build output
+plugins/**/bin/
+plugins/**/obj/

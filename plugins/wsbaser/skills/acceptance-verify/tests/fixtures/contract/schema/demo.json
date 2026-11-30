@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "module": "demo",
+  "assembly": "7c.Contracts.Demo",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "api/demo/payslips",
+      "params": {},
+      "query": {
+        "period": {
+          "type": "string",
+          "required": true
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "PayKind",
+          "nullable": true
+        },
+        "page": {
+          "type": "integer"
+        }
+      },
+      "body": null
+    },
+    {
+      "method": "POST",
+      "path": "api/demo/payslips/{employeeId:int}/preview",
+      "params": {
+        "employeeId": {
+          "type": "integer"
+        }
+      },
+      "query": {
+        "period": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "body": "PreviewPayslipRequest",
+      "notInBody": [
+        "employeeId",
+        "period"
+      ]
+    }
+  ],
+  "types": {
+    "ListPayslipsRequest": {
+      "fields": {
+        "period": {
+          "type": "string",
+          "required": true
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "PayKind",
+          "nullable": true
+        },
+        "page": {
+          "type": "integer"
+        }
+      }
+    },
+    "PayslipLine": {
+      "fields": {
+        "code": {
+          "type": "integer",
+          "required": true
+        },
+        "amount": {
+          "type": "number"
+        },
+        "refId": {
+          "type": "string",
+          "format": "uuid",
+          "nullable": true
+        }
+      }
+    },
+    "PreviewPayslipRequest": {
+      "fields": {
+        "employeeId": {
+          "type": "integer"
+        },
+        "period": {
+          "type": "string",
+          "required": true
+        },
+        "grossPay": {
+          "type": "number",
+          "required": true
+        },
+        "kind": {
+          "type": "enum",
+          "enum": "PayKind",
+          "required": true
+        },
+        "currency": {
+          "type": "enum",
+          "enum": "Currency"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "ref",
+            "ref": "PayslipLine"
+          }
+        },
+        "note": {
+          "type": "string",
+          "nullable": true
+        },
+        "hours": {
+          "type": "number"
+        },
+        "apiToken": {
+          "type": "string",
+          "nullable": true
+        }
+      }
+    }
+  },
+  "enums": {
+    "Currency": {
+      "encoding": "string",
+      "values": {
+        "ISK": 0,
+        "EUR": 1
+      }
+    },
+    "PayKind": {
+      "encoding": "number",
+      "values": {
+        "Regular": 0,
+        "Bonus": 1,
+        "Overtime": 2
+      }
+    }
+  }
+}
