@@ -16,6 +16,18 @@ CLI (errors print `error: ...` to stderr and exit 1):
         `no prepared or run family` on stderr when none is left.
     catalogue.py <catalogue.md> mark-run <family> <run-id>
         Sets Status to `run` and Run to <run-id>, rewriting the file in place.
+    catalogue.py <catalogue.md> upsert <entries.json>
+        entries.json is a list of {family, layer, priority ("P2" or 2), oracle?, status?,
+        pages?, run?, signed?, covers?: [str]}. Creates the file when absent. Otherwise
+        appends rows for new families after the last table row (existing rows are never
+        rewritten, the file's line ending is kept) and merges `covers` into Coverage.
+    catalogue.py <catalogue.md> next --status open[,prepared,...]
+        Like `next` but picks among rows with the given statuses (default: prepared, run).
+        With `open` a row without a page prints page "" instead of failing.
+
+Coverage section (optional, after the table): a `## Coverage` heading followed by bullets
+    - `family`: item one, item two
+Each family must be a table row (coverage_map raises otherwise).
 """
 import json
 import re
@@ -141,7 +153,10 @@ def layers_of(row):
     return {p.strip().lower() for p in row.layer.split(",") if p.strip()}
 
 
-def next_row(rows, families=None, layer=None):
+def next_row(rows, families=None, layer=None, statuses=RUNNABLE):
+    bad = [x for x in statuses if x not in STATUSES]
+    if bad:
+        raise CatalogueError(f"bad status {', '.join(map(repr, bad))} (one of: {', '.join(STATUSES)})")
     if layer is not None and layer.lower() not in LAYERS:
         raise CatalogueError(f"--layer is api or ui; got {layer!r}")
     if families:
@@ -154,7 +169,7 @@ def next_row(rows, families=None, layer=None):
         rows = [r for r in rows if layer.lower() in layers_of(r)]
     best = None
     for r in rows:
-        if r.status in RUNNABLE and (best is None or r.priority < best.priority):
+        if r.status in statuses and (best is None or r.priority < best.priority):
             best = r
     return best
 
@@ -215,10 +230,149 @@ def mark_run(text, family, run_id):
     return set_cells(text, family, status="run", run=run_id)
 
 
+_HEADING = re.compile(r"^#{1,6}\s")
+_COVERAGE = re.compile(r"^##\s+Coverage\s*$", re.IGNORECASE)
+_BULLET = re.compile(r"^-\s+`([^`]+)`\s*:\s*(.*)$")
+
+
+def _coverage_span(lines):
+    """(heading index, end index exclusive) of the Coverage section, or None."""
+    for i, line in enumerate(lines):
+        if _COVERAGE.match(line.rstrip("\r\n")):
+            j = i + 1
+            while j < len(lines) and not _HEADING.match(lines[j]):
+                j += 1
+            return i, j
+    return None
+
+
+def _items(rest):
+    return [x.strip() for x in rest.split(",") if x.strip()]
+
+
+def coverage_map(text):
+    """family -> items from the `## Coverage` bullets; {} when there is no section."""
+    lines = text.splitlines()
+    span = _coverage_span(lines)
+    if span is None:
+        return {}
+    known = {r.family for r in parse(text)}
+    out = {}
+    for line in lines[span[0] + 1:span[1]]:
+        m = _BULLET.match(line.strip())
+        if not m:
+            continue
+        if m.group(1) not in known:
+            raise CatalogueError(f"Coverage names {m.group(1)}, which is not a catalogue row")
+        out.setdefault(m.group(1), [])
+        out[m.group(1)].extend(i for i in _items(m.group(2)) if i not in out[m.group(1)])
+    return out
+
+
+def _entry(e):
+    if not isinstance(e, dict):
+        raise CatalogueError("each entry must be an object")
+    family = str(e.get("family", "")).strip()
+    if not family:
+        raise CatalogueError("entry without family")
+    m = _PRIORITY.match(str(e.get("priority", "")).strip())
+    if not m:
+        raise CatalogueError(f"{family}: bad priority {e.get('priority')!r} (use P1, P2, ...)")
+    status = e.get("status", "open")
+    if status not in STATUSES:
+        raise CatalogueError(f"{family}: bad status {status!r} (one of: {', '.join(STATUSES)})")
+    pages = e.get("pages", "")
+    if isinstance(pages, (list, tuple)):
+        pages = ", ".join(str(p) for p in pages)
+    covers = e.get("covers") or []
+    if isinstance(covers, str):
+        covers = [covers]
+    cells = [family, str(e.get("layer", "")).strip(), "P" + str(int(m.group(1))),
+             str(e.get("oracle", "") or "—"), str(pages), status,
+             str(e.get("run", "")), str(e.get("signed", ""))]
+    return family, cells, [str(c).strip() for c in covers if str(c).strip()]
+
+
+def _row_line(cells):
+    return "| " + " | ".join(_escape(c) for c in cells) + " |"
+
+
+def _bullet(family, items):
+    return f"- `{family}`: " + ", ".join(items)
+
+
+def upsert(text, entries, title="Catalogue"):
+    """Append rows for new families and merge Coverage; existing rows are left byte-identical."""
+    prepared, seen = [], set()
+    for e in entries:
+        family, cells, covers = _entry(e)
+        if family in seen:
+            raise CatalogueError(f"duplicate family {family} in entries")
+        seen.add(family)
+        prepared.append((family, cells, covers))
+    if not text.strip():
+        nl = "\n"
+        out = [f"# {title}", "", "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
+        out += [_row_line(c) for _, c, _ in prepared]
+        out += ["", "## Coverage", ""]
+        out += [_bullet(f, cv) for f, _, cv in prepared if cv]
+        return nl.join(out) + nl
+    nl = "\r\n" if text.split("\n", 1)[0].endswith("\r") else "\n"
+    lines = text.splitlines(keepends=True)
+    existing = {r.family for r in parse(text)}
+    new_rows = [_row_line(c) + nl for f, c, _ in prepared if f not in existing]
+    if new_rows:
+        _, idxs = _find_table(text.splitlines())
+        at = (idxs[-1] if idxs else _find_table(text.splitlines())[0] + 1) + 1
+        if not lines[at - 1].endswith(("\n", "\r")):
+            lines[at - 1] += nl
+        lines[at:at] = new_rows
+    for family, _, covers in prepared:
+        if not covers:
+            continue
+        span = _coverage_span([l.rstrip("\r\n") for l in lines])
+        if span is None:
+            if lines and not lines[-1].endswith(("\n", "\r")):
+                lines[-1] += nl
+            lines += [nl, "## Coverage" + nl, nl]
+            span = (len(lines) - 2, len(lines))
+        start, end = span
+        hit = next((i for i in range(start + 1, end)
+                    if (m := _BULLET.match(lines[i].strip())) and m.group(1) == family), None)
+        if hit is not None:
+            have = _items(_BULLET.match(lines[hit].strip()).group(2))
+            merged = have + [c for c in dict.fromkeys(covers) if c not in have]
+            if merged != have:
+                ending = lines[hit][len(lines[hit].rstrip("\r\n")):] or nl
+                lines[hit] = _bullet(family, merged) + ending
+            continue
+        last = max([i for i in range(start + 1, end) if _BULLET.match(lines[i].strip())], default=None)
+        if last is None:
+            last = start
+            if end - start == 1 or lines[start + 1].strip():
+                lines.insert(start + 1, nl)
+            last = start + 1
+        if not lines[last].endswith(("\n", "\r")):
+            lines[last] += nl
+        lines.insert(last + 1, _bullet(family, list(dict.fromkeys(covers))) + nl)
+    return "".join(lines)
+
+
 def _main(argv):
-    if len(argv) < 2 or argv[1] not in ("rows", "next", "mark-run"):
-        raise CatalogueError("usage: catalogue.py <catalogue.md> rows | next [--families a,b] [--layer api|ui] | mark-run <family> <run-id>")
+    if len(argv) < 2 or argv[1] not in ("rows", "next", "mark-run", "upsert"):
+        raise CatalogueError("usage: catalogue.py <catalogue.md> rows | next [--families a,b] [--layer api|ui] [--status s,...] | mark-run <family> <run-id> | upsert <entries.json>")
     path, cmd, rest = Path(argv[0]), argv[1], argv[2:]
+    if cmd == "upsert":
+        if len(rest) != 1:
+            raise CatalogueError("usage: catalogue.py <catalogue.md> upsert <entries.json>")
+        try:
+            entries = json.loads(Path(rest[0]).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise CatalogueError(f"cannot read entries {rest[0]}: {e}")
+        if not isinstance(entries, list):
+            raise CatalogueError("entries.json must be a JSON list")
+        _write(path, upsert(_read(path) if path.is_file() else "", entries))
+        return 0
     if not path.is_file():
         raise CatalogueError(f"cannot read {path}")
     text = _read(path)
@@ -226,22 +380,26 @@ def _main(argv):
         print(json.dumps([asdict(r) for r in parse(text)], ensure_ascii=False, indent=2))
         return 0
     if cmd == "next":
-        families, layer, i = None, None, 0
+        families, layer, statuses, i = None, None, None, 0
         while i < len(rest):
-            if rest[i] in ("--families", "--layer") and i + 1 < len(rest):
+            if rest[i] in ("--families", "--layer", "--status") and i + 1 < len(rest):
                 if rest[i] == "--families":
                     families = [f.strip() for f in rest[i + 1].split(",") if f.strip()]
+                elif rest[i] == "--status":
+                    statuses = tuple(s.strip() for s in rest[i + 1].split(",") if s.strip())
                 else:
                     layer = rest[i + 1]
                 i += 2
             else:
                 raise CatalogueError(f"unexpected argument {rest[i]!r}")
-        r = next_row(parse(text), families, layer)
+        r = next_row(parse(text), families, layer, statuses or RUNNABLE)
         if r is None:
-            print("no prepared or run family", file=sys.stderr)
+            print("no prepared or run family" if statuses is None else "no family with status " + ", ".join(statuses),
+                  file=sys.stderr)
             return 2
+        page = "" if (statuses and "open" in statuses and not r.pages) else page_for(r, layer)
         print(json.dumps({"family": r.family, "priority": r.priority, "status": r.status,
-                          "page": page_for(r, layer)}, ensure_ascii=False))
+                          "page": page}, ensure_ascii=False))
         return 0
     if len(rest) != 2:
         raise CatalogueError("usage: catalogue.py <catalogue.md> mark-run <family> <run-id>")
