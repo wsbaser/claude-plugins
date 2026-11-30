@@ -11,7 +11,7 @@
   "started": "2026-11-01T15:00:04Z",
   "finished": "2026-11-01T15:31:40Z",
   "env": {
-    "app": "https://dev.my7c.is", "tenant": "martin",
+    "target": "deployed", "app": "https://dev.my7c.is", "tenant": "martin",
     "user": "configured test account",
     "browser": "Chrome headless 1440×900",
     "builds": [ { "label": "FE", "value": "main @ 749706c (31 Oct)", "how": "footer version" },
@@ -19,9 +19,12 @@
   },
   "notes": "Anything the reader should know about the run as a whole (HTML).",
   "artifact": "https://claude.ai/artifact/…",
+  "scope": { "layer": "api", "step": null, "family": "invoicing:posting", "resume": false },
   "partial": false
 }
 ```
+
+- `env.target` is `local` or `deployed`; `app` and `tenant` appear only for `deployed`. `scope` records `--layer`, `--step`, `--family` and `--resume`. Both are written by `scripts/scope.py`; no URL, tenant or login ever goes into the page's run data beyond that, and never a credential.
 
 - `artifact` is the page's own link (the one you publish to). Each failed step and failed issue gets a **Copy fix prompt** button whose prompt names this link, so the next session can re-run and republish the same page. `finish.py` carries it over from the earlier run when left out.
 
@@ -34,6 +37,7 @@
 ```json
 {
   "id": "3.7",
+  "layer": "api",
   "status": "fail",
   "method": "asserted",
   "cause": "product",
@@ -57,7 +61,9 @@
 | Field | Rule |
 |---|---|
 | `status` | `pass`, `fail`, `blocked` (its starting state cannot exist because step `needs` failed; requires `needs`), `skip` (optional step left out on purpose), `manual` (only for a step the page marks `human`). `blocked` and `manual` stay "to do" for the reader. |
+| `layer` | `ui`, `api` or `sql`, from the step; `step.py` writes it. `api` and `sql` steps have no `video`; an `api` step's proof is `http`, a `sql` step's is a `tables` entry whose `source` starts with `SQL:`. |
 | `method` | `asserted` (checks compare values read from the page or API), `observed` (judged from a screenshot you looked at), `manual`. `asserted` requires checks. |
+| `skip` | A `skip` step may also be written by `scripts/scope.py` for a step outside `--layer` that has no earlier result: summary exactly `layer not in scope`. A step that already has a result keeps it. |
 | `cause` | Required on `fail`: `product`, `known`, `run`, `env`. Optional on `blocked`. |
 | `needs` | Required on `blocked`: the id of the earlier step whose failure makes this one impossible. |
 | `summary` | One sentence of what was seen, plain language; required on fail, blocked and manual. |
@@ -65,7 +71,7 @@
 | `failure` | Expected/actual for the headline (left out on screen when a failing check already shows the same pair), `diagnosis` (the runner's first look), `where` (`file:line`). On blocked/manual it says why / what to check. `rootCause` and `fix` are added by `finish.py` from `results/rca.json` (`references/root-cause.md`); don't write them into step files. |
 | `shots` | First entry is the proof and is shown large. `kind`: `proof`, `context`, `detail`, `before`, `after`, `failure`. |
 | `video` | The step's own recording: `src` and `dur` in seconds (end clock − start clock). Leave it out when the step has no UI to record. |
-| `http` | `ok` overrides the colour for an expected error status. `key: true` shows the call outside the folded trail. |
+| `http` | The step's API calls. The draft may list them as `calls` (method, url, status, ms, req, res), which `step.py` redacts and adds to the helper's raw calls. `ok` overrides the colour for an expected error status. `key: true` shows the call outside the folded trail. |
 | `console` | `[]` means captured and clean; leave the field out when not captured. |
 | `tables` | Data reads: `title`, `cols`, `rows`, `source` (`"GET /api/…"` or `"SQL: SELECT …"`). `key: true` shows the table with the proof on the step instead of in the folded trail; use it for the read that proves the Expect. |
 | `records` | `route` is an app path; `[KEY]` resolves from field values. `label` may use `{KEY}` tokens. |

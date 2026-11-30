@@ -15,8 +15,18 @@ The page is the companion skill's template (`../acceptance-prepare/assets/templa
 
 ## Inputs
 
-- The artifact link (claude.ai/artifact/… or claude.ai/code/artifact/…). Required.
+- The artifact link (claude.ai/artifact/… or claude.ai/code/artifact/…), or a module with `--next` (see "Picking the next family"). Required.
 - Optional scope: "only the failed steps", "only steps 3.2, 3.4", "phase 3", "skip the optional steps", "no video".
+
+Stage 4 of the acceptance flow is invoked as `/wsbaser:acceptance-verify <page> --layer api|ui --env <local | url+tenant>`. The page is republished after every phase. You may stop after any phase and continue later with `--resume`; `--step <id>` reruns one step. One family per run: a whole-module batch is not offered.
+
+| Flag | Meaning | Carried by |
+|---|---|---|
+| `--layer api\|ui` | `api` runs the `api` and `sql` steps, `ui` runs the `ui` steps. An out-of-layer step with no earlier result gets a skip file with the summary `layer not in scope`; one that already has a result keeps it, and the run is partial. | `scripts/scope.py`, `scripts/step.py` |
+| `--env local\|<url>+<tenant>` | Where the run happens: the local stack, or a deployed URL and tenant. The URL must carry a dev/test marker. | `scripts/scope.py` |
+| `--resume` | Continue the run in the work folder with its recorded layer and env. A step is done when `results/steps/<id>.json` exists; the others run again. | `scripts/scope.py` |
+| `--step <id>` | Rerun that one step only. | `scripts/scope.py` |
+| `--next [--families a,b]` | Pick the next runnable family of a module's catalogue, optionally among the listed families. | `scripts/catalogue.py` |
 
 **Arriving from a fix prompt.** A failed item on the page has a **Copy fix prompt** button. Its prompt asks for a fix, then this skill on the listed steps. Fix first (the prompt carries the failure, the root cause, the proposed fix with its diff, and the build), then run only those steps as a partial run (`"partial": true`) against a build that holds the fix. A partial run still needs each step's starting state: recreate it the way the set-up phase does, with a new run suffix, rather than reusing leftovers whose state an earlier run changed.
 
@@ -28,11 +38,19 @@ The page is the companion skill's template (`../acceptance-prepare/assets/templa
    python <skill-dir>/scripts/extract.py <saved page> <workdir>
    ```
    It writes `run-data.json` and prints the phases, steps, ACs, known issues and any earlier automated run.
+   Then decide what runs, and run only the steps it lists:
+   ```bash
+   python <skill-dir>/scripts/scope.py <workdir> --env <local | url+tenant> --run-id <id> --layer api|ui
+   python <skill-dir>/scripts/scope.py <workdir> --resume      # later, after stopping
+   ```
+   It writes `results/run.json` (`env.target`, `scope`) and a skip file (`layer not in scope`) for each out-of-layer step that has no result yet. Add `--step <id>` to rerun a single step.
 3. Read the whole run before touching the app: every step's Do, Expect, `head` (deviation), `k` (backend) and `check` rows, the answer sheet (`key`), `how.deviations`, `meta.knownIssues` and the ACs. A deviation or known issue tells you, before you start, which failures are already explained.
 
 ## 2. Environment and safety
 
 ### Have everything the run needs before it starts
+
+The environment URL, tenant and login are asked at run time (the login from `## Acceptance Testing` in `CLAUDE.local.md` when present) and are never stored in the page or its run data. `--env` only names the place (`local`, or `<url>+<tenant>`); `scripts/scope.py` records the target, not the credentials, in `run.json`.
 
 A run that discovers halfway through that it has no login, or tests the wrong build, wastes the whole run. So check once, up front, that you have each of these:
 
@@ -93,9 +111,10 @@ Credentials never appear in evidence. Don't record or screenshot the login, and 
   - Record each build under `env.builds` (`BE: feature/x @ 1a2b3c (local, :5199)`), and say in `run.notes` that the run was local and why.
   - **When the run ends**, even BLOCKED or failed: stop the frontend you started, delete the `appsettings.Development.json` you added, and run `python <vb>/env.py stop` (it stops only what it started, refuses while another verify-backend run uses the branch, and keeps the branch volume for the next start).
   - Only when the stack truly can't be started here, after `preflight` and the troubleshooting guide, stop before phase 0 and report exactly what is missing. Don't run the steps against an environment that lacks the work.
-- **Plan the automation.** Mark each step:
-  - UI: browser actions;
-  - API: an HTTP request, using the step's `code` snippet, sent with the app's own login (`__av.api`, below).
+- **Plan the automation.** The mode comes from each step's `layer`:
+  - `ui`: browser actions, unchanged;
+  - `api`: an HTTP request, using the step's `code` snippet, sent with the app's own login (`__av.api`, below) or curl, with no screencast and no clip;
+  - `sql`: a read through verify-backend's `api.py sql`, with no screencast and no clip; the rows become the step's `tables` entry.
 
   There is no "manual" plan. The only steps a human must do are the ones the page itself marks `human` (something outside the browser and the API: a real inbox or phone, paper, a device, another company's system). They get `status: "manual"` with the page's reason. Every other step is yours, including visual judgements: look at the screenshot and record `observed`.
 - **Set-up is not optional.** Phase 0 (or whatever creates the run's own data) always runs. Never swap the run's throwaway records for existing data: the expected values, the answer sheet and every later check are about those records, so a run on other data proves little and blocks half the page. If creating the data fails, that is the first problem to solve (see "When the app resists").
@@ -118,7 +137,7 @@ Run the phases in order. Each one builds on the data the previous one created.
 - `pick(inputSelector, text)`: types into a dropdown and clicks the option whose text is exactly `text`, for dropdowns whose options render outside the accessibility tree;
 - `outline(selector, text)` / `clear()` for the proof shot, `text(selector)` and `has(text)` for reads, `take({ keep })` for the raw API log, `uncheck(i)` to drop a wrong check.
 
-**Each step, five moves.** For every UI step:
+**Each step, five moves.** For every `ui` step (`api` and `sql` steps skip `screencast_start`/`screencast_stop` and call `step.py … --layer <layer>`):
 1. `screencast_start` to `evidence/<run-id>/<id>.mp4`, then `__av.begin("<id>")`.
 2. Do the step, then one `check` per Expect clause. For a `check` step add one per answer-sheet item with `ac` = `key.colAc[i]`, so a wrong price fails only the AC it belongs to.
 3. Proof screenshot to `evidence/<run-id>/<id>-1.webp` (more as `-2`, `-3`).
@@ -131,7 +150,7 @@ The step file exists before the next step starts, so a crash loses nothing and a
 
 **After each phase:**
 1. Check the clips: `python <skill-dir>/scripts/clipcheck.py <workdir>`, open the printed `file:///…/clipcheck.html` in a page that is not recording, wait for the title `done`, save `() => window.__clipcheck` to `results/clipcheck.json`, then `clipcheck.py <workdir> --apply results/clipcheck.json`. It drops damaged clips and fixes compressed ones, with a note on the step. A problem found here is fixed in the next phase (restart the ticker, no second tab), not discovered by the reader.
-2. Publish the progress: `run.json` with `"inProgress": true`, then section 6 below (no root-cause analysis yet; it comes once, after the last phase). The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status.
+2. Publish the progress: `run.json` with `"inProgress": true`, then section 6 below (no root-cause analysis yet; it comes once, after the last phase). The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status. The user may stop after any phase and continue with `--resume`.
 
 **When the environment blocks every step** (for example, the deployed frontend and backend disagree), first try a workaround that keeps the user's path real. For a request the app sends wrong or incomplete, copy `scripts/patch.js.txt` to `<workdir>/patches/<name>.js` and fill in its rule: it already decodes Blazor's byte bodies, only fills what is missing, and counts what it changed (`window.__avPatch_<name>.hits()`). Load it after the helper, and in every `initScript`. If it works:
 - mark the first affected step `fail` with cause `env`;
@@ -214,7 +233,7 @@ Give each issue to a subagent when there are several (they read code in parallel
 
 ## 6. Finish, preview, publish
 
-1. Write `results/run.json`: run id, who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
+1. Write `results/run.json` (`scripts/scope.py` has already written its `env.target` and `scope`; keep them): run id, who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
 2. Build:
    ```bash
    python <skill-dir>/scripts/finish.py <workdir>
@@ -235,6 +254,16 @@ Give each issue to a subagent when there are several (they read code in parallel
 
    Publish any further batches to the same `url` and `file_path` with the next `files` map. A batch can include `null` entries; they remove the earlier run's files. When `batches` is empty, publish the page alone.
 5. After every batch succeeded: `python <skill-dir>/scripts/finish.py <workdir> --mark-published`. The next publish then sends only new or changed files. Batches stay under 12 MB; one 42 MB publish failed with ECONNRESET.
+
+## Picking the next family (`--next`)
+
+With a module instead of a page, the catalogue chooses the page:
+
+1. `python <skill-dir>/scripts/catalogue.py tests/acceptance/<module>/catalogue.md next [--families a,b] --layer <layer>` prints the best runnable family (`prepared` or `run`, lowest priority first) and its page. With none left it exits 2 with `no prepared or run family`.
+2. Run that one page and stop. One family per run; a whole-module batch is not offered.
+3. After the final publish: `python <skill-dir>/scripts/catalogue.py tests/acceptance/<module>/catalogue.md mark-run <family> <run-id>`.
+
+Sign-off (Status `signed`, `Signed`) is the user's; never set it.
 
 ## 7. Report
 

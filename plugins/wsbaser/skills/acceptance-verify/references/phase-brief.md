@@ -18,10 +18,10 @@ The orchestrator fills in the angle brackets. Send one phase at a time and wait 
 >
 > For each step of the phase, in order:
 > 1. Make sure `window.__av` exists. If not, load `<workdir>/capture.js` with `evaluate_script`'s `sourcePath`, then `<workdir>/patches/*.js`. For a full page load use `navigate_page` with `initScript` = `(<capture.js text>)()` plus the patches.
-> 2. `screencast_start` to `evidence/<run id>/<id>.mp4`, then `__av.begin("<id>")`.
+> 2. For `ui` steps: `screencast_start` to `evidence/<run id>/<id>.mp4`, then `__av.begin("<id>")`. For `api` and `sql` steps there is no screencast and no clip; just `__av.begin("<id>")` when you use `__av.api`.
 > 3. Do the step. The helper records your clicks, typing and choices as the step's actions; add anything it can't see with `__av.did("...")` (a workaround, a reload, a database read). One `__av.check(...)` per Expect clause; for answer-sheet items pass `ac` from `key.colAc`. Proof screenshot to `evidence/<run id>/<id>-1.webp` with the element outlined. Console errors into the draft.
 > 4. `__av.end()` with `filePath` = `<workdir>/results/raw/<id>.json`, then `screencast_stop`. Never open another tab while recording.
-> 5. Write `results/drafts/<id>.json` with only what a script can't know (summary, cause, failure, issue, captions, actions, records, values, console), then run `python <skill-dir>/scripts/step.py <workdir> <run id> <id> --key N`. Fix what it prints under `needs:`.
+> 5. Write `results/drafts/<id>.json` with only what a script can't know (summary, cause, failure, issue, captions, actions, records, values, console), then run `python <skill-dir>/scripts/step.py <workdir> <run id> <id> --layer <layer> --key N` (`<layer>` is the step's `layer`: `ui`, `api` or `sql`). Fix what it prints under `needs:`.
 >
 > When the app differs from the page, judge before failing (SKILL.md, "Judge, don't just compare"): if the app does what the AC asks and only the page's detail is off, record the check with the corrected `expected`, the page's text as `pageSaid` and the evidence as `why`, and go on. Fail only when the AC's behaviour is missing, or when you truly can't tell.
 >

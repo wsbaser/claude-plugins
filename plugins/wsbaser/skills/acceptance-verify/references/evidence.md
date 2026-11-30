@@ -53,8 +53,13 @@ The short version, which `step.py` turns into the step file: `screencast_start`,
   - Set `key: true` on the call that proves the step.
   - When an error status is the expected outcome (a 409 for a refused action), set `"ok": true`. The status then shows green.
 - **Write checks on the response:** `{ "what": "status", "expected": "409", "actual": "409", "ok": true, "how": "HTTP status" }` and one per JSON field the Expect names (`how: "$.code"`).
+- **An `api` step has no screencast and no clip:** it records nothing on screen; its proof is the exchange in `http`. Run `step.py … --layer api`.
 - **Screenshot only if a screen shows the result.** A pure API step can pass without one. The page then leads with the checks and the key call.
 - **Effects the response can't show** (rows written elsewhere): read them back through a read endpoint, or on a local run with SQL (`SELECT` only, scoped to the run's records). Record them as a `tables` entry with its `source`.
+
+## SQL steps
+
+A `sql` step has no screencast and no clip. Read the rows with verify-backend's `api.py sql "SELECT … FROM [{{SCHEMA}}].[Table] WHERE …"` (SELECT only, scoped to the run's records), take them from the evidence file it writes, and record them as a `tables` entry with `source: "SQL: SELECT …"`. Write one check per Expect clause on those rows. Run `step.py … --layer sql`; it marks the first `SQL:` table as the key one.
 
 ## Mixed steps (UI action, server-side effect)
 
