@@ -1,0 +1,110 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from helpers import FIXTURES, run_script
+
+CALL = {"method": "GET", "url": "/api/x", "status": 200, "ms": 12, "req": "", "res": "{}"}
+CHECK = {"ok": True, "label": "gross", "got": "600000", "want": "600000"}
+
+
+class StepLayers(unittest.TestCase):
+    def setUp(self):
+        self.wd = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.wd, True)
+        shutil.copy(FIXTURES / "three-layer" / "run-data.json", self.wd / "run-data.json")
+
+    def put(self, rel, content):
+        p = self.wd / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            p.write_bytes(content)
+        else:
+            p.write_text(json.dumps(content), encoding="utf-8")
+
+    def step(self, sid, *args):
+        rc, out, err = run_script("step.py", self.wd, "r-1", sid, *args)
+        p = self.wd / "results" / "steps" / f"{sid}.json"
+        return rc, out, err, (json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None)
+
+    def test_api_step_writes_no_clip(self):
+        self.put("evidence/r-1/1.1.mp4", b"x")
+        self.put("results/raw/1.1.json", {"ms": 4000, "checks": [CHECK], "calls": [CALL]})
+        rc, out, err, r = self.step("1.1", "--layer", "api")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("video", r)
+        self.assertEqual(r["layer"], "api")
+        self.assertEqual(r["status"], "pass")
+        self.assertEqual(len(r["http"]), 1)
+        self.assertNotIn("needs: actions", out)
+
+    def test_layer_defaults_from_run_data(self):
+        self.put("evidence/r-1/1.1.mp4", b"x")
+        self.put("results/raw/1.1.json", {"ms": 4000, "checks": [CHECK], "calls": [CALL]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["layer"], "api")
+        self.assertNotIn("video", r)
+
+    def test_sql_step_tables_from_draft(self):
+        table = {"title": "Row", "cols": ["Id"], "rows": [["7"]], "source": "SQL: SELECT Id FROM [{{SCHEMA}}].[X]"}
+        self.put("results/drafts/1.2.json", {"checks": [CHECK], "tables": [table]})
+        rc, out, err, r = self.step("1.2")
+        self.assertEqual(rc, 0, err)
+        self.assertTrue(r["tables"][0]["key"])
+        self.assertEqual(r["tables"][0]["rows"], [["7"]])
+        self.assertNotIn("video", r)
+        self.assertEqual(r["status"], "pass")
+        self.assertNotIn("needs: actions", out)
+
+    def test_sql_step_without_sql_table_prints_needs(self):
+        self.put("results/drafts/1.2.json", {"checks": [CHECK]})
+        rc, out, err, r = self.step("1.2")
+        self.assertIn("needs: tables", out)
+        self.assertIn("api.py sql", out)
+
+    def test_api_step_calls_from_draft(self):
+        call = dict(CALL, res='{"password": "x"}')
+        self.put("results/drafts/1.1.json", {"checks": [CHECK], "calls": [call]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("[redacted]", r["http"][0]["res"])
+        self.assertNotIn('"x"', r["http"][0]["res"])
+        self.assertNotIn("calls", r)
+
+    def test_api_step_without_call_prints_needs(self):
+        self.put("results/drafts/1.1.json", {"checks": [CHECK]})
+        rc, out, err, r = self.step("1.1")
+        self.assertIn("needs: http", out)
+
+    def test_ui_step_unchanged(self):
+        self.put("evidence/r-1/2.1.mp4", b"x")
+        self.put("results/raw/2.1.json", {"ms": 3000, "checks": [CHECK]})
+        rc, out, err, r = self.step("2.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["video"], {"src": "evidence/r-1/2.1.mp4", "dur": 3.0})
+        self.assertEqual(r["layer"], "ui")
+
+    def test_layer_mismatch_is_error(self):
+        rc, out, err, r = self.step("1.1", "--layer", "ui")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("error:", out + err)
+        self.assertIn("layer", out + err)
+        self.assertIsNone(r)
+
+    def test_step_without_layer_is_ui(self):
+        p = self.wd / "run-data.json"
+        data = json.loads(p.read_text(encoding="utf-8"))
+        for s in data["steps"]:
+            if s["id"] == "2.1":
+                del s["layer"]
+        p.write_text(json.dumps(data), encoding="utf-8")
+        rc, out, err, r = self.step("2.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["layer"], "ui")
+
+
+if __name__ == "__main__":
+    unittest.main()
