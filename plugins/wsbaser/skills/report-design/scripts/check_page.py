@@ -95,6 +95,12 @@ def check(html):
                     add(f"issue {iid}: option {oid} has no Recommended tag inside its <label>")
             elif f'data-choice="{oid}"' not in art:
                 add(f"issue {iid}: no button[data-choice=\"{oid}\"]")
+        for rm in re.finditer(r'<div class="risks">(.*?)</div>', art, re.S):
+            block = rm.group(1)
+            if 'class="rh"' not in block:
+                add(f"issue {iid}: a risks list without its heading (.rh)")
+            if "<li" not in block:
+                add(f"issue {iid}: a risks list with no rows")
         h2 = re.search(r"<h2[^>]*>(.*?)</h2>", art, re.S)
         if h2:
             title = re.sub(r"<[^>]+>", "", h2.group(1)).strip()
@@ -104,6 +110,11 @@ def check(html):
     extra = sorted(set(pills) - set(order_data))
     if extra:
         add(f"strip pills for unknown issues {extra}")
+
+    for svm in re.finditer(r'class="sv\b([^"]*)"', html):
+        extra_cls = svm.group(1).split()
+        if len(extra_cls) != 1 or extra_cls[0] not in ("sv-matches", "sv-partly", "sv-deviates"):
+            add(f"standard verdict pill with classes 'sv{svm.group(1)}'; use sv plus exactly one of sv-matches, sv-partly, sv-deviates")
 
     for hook in ("data-you-count", "data-next", "data-preview"):
         if hook not in html:

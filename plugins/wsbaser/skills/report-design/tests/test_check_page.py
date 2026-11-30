@@ -28,6 +28,26 @@ class CheckPage(unittest.TestCase):
         page = EXAMPLE.replace('<script type="application/json"', "<script>console.log(1)</script><script type=\"application/json\"", 1)
         self.assertTrue(any("exactly one behaviour script" in p for p in check(page)))
 
+    def test_risks_list_without_heading_is_reported(self):
+        page = EXAMPLE.replace('<div class="risks"><p class="rh">Risks that remain</p>', '<div class="risks">', 1)
+        self.assertNotEqual(page, EXAMPLE)
+        self.assertTrue(any("risks list without its heading" in p for p in check(page)))
+
+    def test_risks_list_without_rows_is_reported(self):
+        page = EXAMPLE.replace(
+            '<li>Anonymous requests all log the user as "anonymous", so per-caller grouping is gone for them — mitigation: the request path stays in the log scope.</li>', "", 1)
+        self.assertNotEqual(page, EXAMPLE)
+        self.assertTrue(any("risks list with no rows" in p for p in check(page)))
+
+    def test_unknown_standard_verdict_class_is_reported(self):
+        page = EXAMPLE.replace('class="sv sv-matches"', 'class="sv sv-ok"', 1)
+        self.assertNotEqual(page, EXAMPLE)
+        self.assertTrue(any("standard verdict pill" in p for p in check(page)))
+
+    def test_two_verdict_classes_on_one_pill_are_reported(self):
+        page = EXAMPLE.replace('class="sv sv-matches"', 'class="sv sv-matches sv-partly"', 1)
+        self.assertTrue(any("standard verdict pill" in p for p in check(page)))
+
     def test_hex_colour_in_page_css_is_reported(self):
         i = EXAMPLE.index("<style", EXAMPLE.index("</style>"))
         j = EXAMPLE.index(">", i) + 1

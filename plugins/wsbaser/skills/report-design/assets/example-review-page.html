@@ -220,6 +220,22 @@ main{padding-block:24px 40px;display:grid;gap:14px}
 .unchk{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:8px;padding:7px 10px;max-width:none}
 .unchk svg{margin-top:3px}
 .unchk b{font-weight:600}
+.std{font-size:var(--fs-sm);max-width:none}
+.sv{display:inline-block;font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.05em;border-radius:999px;padding:1px 8px;margin:0 2px;vertical-align:1px}
+.sv-matches{color:var(--pass);background:var(--pass-soft)}
+.sv-partly{color:var(--warn);background:var(--warn-soft)}
+.sv-deviates{color:var(--fail);background:var(--fail-soft)}
+.cmp{font-size:var(--fs-sm);max-width:none}
+.cmp .ch,.risks .rh{font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 2px}
+.cmp-row{margin:0;max-width:none}
+.cmp-row a{color:inherit}
+details.cmp summary{cursor:pointer;font-size:var(--fs-sm);color:var(--muted);display:flex;align-items:center;gap:6px}
+details.cmp[open] summary{margin-bottom:4px}
+details.cmp summary svg{transition:transform .15s}
+details.cmp[open] summary svg{transform:rotate(90deg)}
+.risks{font-size:var(--fs-sm);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:8px;padding:7px 10px;max-width:none}
+.risks ul{margin:0;padding-left:18px}
+.risks li{max-width:none}
 details.src summary{font-size:var(--fs-xs);color:var(--muted);cursor:pointer;width:max-content;list-style:none;display:inline-flex;gap:4px;align-items:center}
 details.src summary::-webkit-details-marker{display:none}
 details.src summary svg{transition:transform .15s}
@@ -456,6 +472,17 @@ details.outd pre{margin:0;padding:12px 20px 16px;font:400 12px/1.65 var(--font-m
     <div class="recbox">
       <p class="rl"><span class="rk">Recommended</span><span><span class="k">A</span> Error once in SyncSession</span><span class="conf medium">Medium confidence</span></p>
       <p class="rr">The session is the one layer that knows a sync was given up, so one Error there gives one page per outage without touching the ops rule.</p>
+      <p class="std"><b>Standard:</b> log-once-per-failure — one Error per incident, at the layer that can act <span class="sv sv-partly">partly</span> the transport line stays at Debug instead of being removed, so the raw log still carries two lines per failure.</p>
+      <details class="cmp"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>How others do it (4 systems)</summary>
+        <p class="cmp-row"><b>ASP.NET Core</b> — the exception middleware logs once at the boundary; inner layers rethrow without logging. <a href="https://learn.microsoft.com/aspnet/core/fundamentals/error-handling" title="learn.microsoft.com/aspnet/core/fundamentals/error-handling">learn.microsoft.com/…/error-handling</a></p>
+        <p class="cmp-row"><b>Serilog</b> — "log or rethrow, never both": the thrower stays silent and the catcher writes the event. <a href="https://github.com/serilog/serilog/wiki/Writing-Log-Events" title="github.com/serilog/serilog/wiki/Writing-Log-Events">github.com/…/Writing-Log-Events</a></p>
+        <p class="cmp-row"><b>OpenTelemetry</b> — record the exception on the span where it is handled, not on every span it passes through. <a href="https://opentelemetry.io/docs/specs/otel/trace/exceptions/" title="opentelemetry.io/docs/specs/otel/trace/exceptions">opentelemetry.io/…/exceptions</a></p>
+        <p class="cmp-row"><b>NLog</b> — transport-level lines go to Trace/Debug targets; alerting rules key on the application layer. <a href="https://github.com/NLog/NLog/wiki/Tutorial" title="github.com/NLog/NLog/wiki/Tutorial">github.com/…/Tutorial</a></p>
+      </details>
+      <div class="risks"><p class="rh">Risks that remain</p><ul>
+        <li>Dashboards that alert on transport Errors go quiet after the change — mitigation: the session's single Error carries the transport detail, so the existing rule still fires.</li>
+        <li>Debug is off in production, so per-attempt detail is gone until ops raises the level — mitigation: none.</li>
+      </ul></div>
       <details class="src"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>3 sources</summary><ul><li><code title="src/Sync.Client/SyncSession.cs:114">SyncSession.cs:114</code></li><li><code title="src/Sync.Client/Transport/HttpSyncTransport.cs:68">HttpSyncTransport.cs:68</code></li><li><code title="ops-alerts: alert rule sync-errors">alert rule sync-errors</code></li></ul></details>
     </div>
     <div class="opts" role="radiogroup" aria-labelledby="t1">
@@ -838,6 +865,13 @@ details.outd pre{margin:0;padding:12px 20px 16px;font:400 12px/1.65 var(--font-m
     <div class="recbox">
       <p class="rl"><span class="rk">Agent's choice</span><span>Accept: apply the null guard</span><span class="conf">High confidence</span></p>
       <p class="rr">The probe has no identity, and the null guard is the smallest change that stops the 500s.</p>
+      <p class="std"><b>Standard:</b> null-conditional access on optional auth state <span class="sv sv-matches">matches</span></p>
+      <div class="cmp"><p class="ch">How others do it</p>
+        <p class="cmp-row"><b>ASP.NET Core</b> — health probes run unauthenticated; the docs' logging samples read <code>Identity?.Name</code> for exactly this case. <a href="https://learn.microsoft.com/aspnet/core/host-and-deploy/health-checks" title="learn.microsoft.com/aspnet/core/host-and-deploy/health-checks">learn.microsoft.com/…/health-checks</a></p>
+      </div>
+      <div class="risks"><p class="rh">Risks that remain</p><ul>
+        <li>Anonymous requests all log the user as "anonymous", so per-caller grouping is gone for them — mitigation: the request path stays in the log scope.</li>
+      </ul></div>
       <details class="src"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>2 sources</summary><ul><li><code title="src/Sync.Gateway/Middleware/RequestLogMiddleware.cs:32">RequestLogMiddleware.cs:32</code></li><li><code title="Staging logs since Monday">staging logs since Monday</code></li></ul></details>
     </div>
     <div class="seg" role="group" aria-labelledby="t3">
