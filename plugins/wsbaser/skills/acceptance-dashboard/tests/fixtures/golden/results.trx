@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Results>
+      <UnitTestResult executionId="1" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-01&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="2" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-02&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="3" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-03&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="4" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-04&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="5" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-05&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="6" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-06&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="7" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-07&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="8" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-08&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="9" testName="Acme.Tests.Golden.GoldenCaseTests.Golden_cases_match_the_oracle(caseId: &quot;rsk-2026-09&quot;)" outcome="Failed" />
+      <UnitTestResult executionId="10" testName="Acme.Tests.Golden.GoldenCaseTests.Known_findings_still_reproduce(caseId: &quot;rsk-2026-k1&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="11" testName="Acme.Tests.Golden.GoldenCaseTests.Known_findings_still_reproduce(caseId: &quot;rsk-2026-k2&quot;)" outcome="Passed" />
+      <UnitTestResult executionId="12" testName="&lt;none&gt;" outcome="Passed" />
+  </Results>
+</TestRun>
