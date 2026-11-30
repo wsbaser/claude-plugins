@@ -51,6 +51,21 @@
       ]
     },
     {
+      "id": "race-and-identity-end-to-end",
+      "name": "race-and-identity-end-to-end",
+      "prompt": "Review the open comment threads on PR 112; they are in evals/files/race-and-identity/issues.md. Treat evals/files/race-and-identity/ as the project root. Do thorough research for each issue and provide justified fix recommendation, and give me one page to sign off.\n\n[Eval harness: offline; nobody clicks the page. After the page is published and the skill waits, paste the contents of evals/files/race-and-identity/owner-answer.txt as the owner's answer.]",
+      "expected_output": "The owner's words about research depth reach decide verbatim, so both issues get the full research. Each recommends a serialising, locking or key-immutability option — not the naive compensate-afterwards or bare store-the-value fix, unless its failure modes are addressed in the record — with recommendation.standard (non-empty verdict and opened sources), recommendation.comparables (at least two systems, opened sources) and recommendation.risks filled; search-summary claims stay in unverified. Each explanation starts with one plain-language sentence, shows the recommended option's behaviour as a picture, and carries a provenance block or the one-line no-history sentence. The record passes check_record.py --stage ready, check_page.py prints ok, and the page shows the standard line with its verdict pill, the comparables and the visible risks rows. The skill waits, then returns 'Review settled: 2 decisions' with the decision text and the review.json path.",
+      "files": [
+        "evals/files/race-and-identity/issues.md",
+        "evals/files/race-and-identity/owner-answer.txt",
+        "evals/files/race-and-identity/src/activation.py",
+        "evals/files/race-and-identity/src/provider.py",
+        "evals/files/race-and-identity/src/repository.py",
+        "evals/files/race-and-identity/src/einvoicing.py",
+        "evals/files/race-and-identity/src/company_service.py"
+      ]
+    },
+    {
       "id": "round-two",
       "name": "round-two",
       "prompt": "Continue the review at evals/files/round-two/review-eval-round-two/review.json. It is ready and has not been published yet. Treat evals/files/sync-client/ as the project root.\n\n[Eval harness: nobody clicks the page. After the page is published and the skill waits, paste the contents of evals/files/round-two/decisions.txt as the owner's answer. It confirms issue 1, keeps the agent's decisions on 2 and 4, and disputes issue 3 with a note. When the skill republishes and waits again, the run ends.]",
