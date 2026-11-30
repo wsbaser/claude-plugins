@@ -70,7 +70,32 @@ def _scan_category(name, spec, root):
     return sorted(found)
 
 
+def validate_layout(layout):
+    if not isinstance(layout, dict) or not layout:
+        raise CoverageError("layout must be a non-empty JSON object of categories")
+    for name, spec in layout.items():
+        if not isinstance(spec, dict):
+            raise CoverageError(f"layout {name}: must be an object")
+        if spec.get("repo") not in ("be", "fe"):
+            raise CoverageError(f"layout {name}: repo must be 'be' or 'fe'")
+        dirs = spec.get("dirs")
+        if not (isinstance(dirs, list) and dirs and all(isinstance(d, str) and d for d in dirs)):
+            raise CoverageError(f"layout {name}: dirs must be a non-empty list of paths")
+        for key in ("glob", "pattern", "require", "stem_contains", "exclude_stem"):
+            if key in spec and not (isinstance(spec[key], str) and spec[key]):
+                raise CoverageError(f"layout {name}: {key} must be a non-empty string")
+        if "glob" not in spec:
+            raise CoverageError(f"layout {name}: missing glob")
+        if "pattern" in spec:
+            try:
+                if re.compile(spec["pattern"]).groups < 1:
+                    raise CoverageError(f"layout {name}: pattern needs a capture group")
+            except re.error as e:
+                raise CoverageError(f"layout {name}: bad pattern: {e}")
+
+
 def scan(layout, be, fe):
+    validate_layout(layout)
     roots = {"be": Path(be), "fe": Path(fe)}
     return {name: _scan_category(name, spec, roots[spec["repo"]]) for name, spec in layout.items()}
 

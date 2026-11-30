@@ -108,6 +108,41 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("MISSING endpoints: ResetOverrideEndpoint", out)
 
+    def test_malformed_layouts_are_errors(self):
+        good = coverage.LAYOUTS["payroll"]
+        def with_(**kw):
+            lay = json.loads(json.dumps(good))
+            lay["endpoints"].update(kw)
+            return lay
+        cases = {
+            "not-json": "{nope",
+            "list": [],
+            "no-repo": {"endpoints": {"dirs": ["x"], "glob": "*"}},
+            "bad-repo": with_(repo="xx"),
+            "no-dirs": {"endpoints": {"repo": "be", "glob": "*"}},
+            "no-glob": {"endpoints": {"repo": "be", "dirs": ["x"]}},
+            "bad-regex": with_(pattern="("),
+            "no-group": with_(pattern="class"),
+            "spec-not-object": {"endpoints": 3},
+        }
+        for label, content in cases.items():
+            with self.subTest(label):
+                lf = self.tmp / "layout.json"
+                lf.write_text(content if isinstance(content, str) else json.dumps(content),
+                              encoding="utf-8")
+                rc, out, err = self.run_cli("--layout", lf)
+                self.assertEqual(rc, 2, err)
+                self.assertTrue(err.startswith("error:"), err)
+                self.assertNotIn("Traceback", err)
+
+    def test_name_only_in_table_row_counts(self):
+        text = catalogue.upsert(self.cat.read_text(encoding="utf-8"),
+                                [{"family": "reset", "layer": "api", "priority": "P4",
+                                  "pages": "ResetOverrideEndpoint"}])
+        self.cat.write_text(text, encoding="utf-8")
+        rc, out, err = self.run_cli()
+        self.assertEqual(rc, 0, out + err)
+
 
 if __name__ == "__main__":
     unittest.main()
