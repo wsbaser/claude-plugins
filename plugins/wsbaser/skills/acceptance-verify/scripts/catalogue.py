@@ -290,7 +290,11 @@ def _entry(e):
     cells = [family, str(e.get("layer", "")).strip(), "P" + str(int(m.group(1))),
              str(e.get("oracle", "") or "—"), str(pages), status,
              str(e.get("run", "")), str(e.get("signed", ""))]
-    return family, cells, [str(c).strip() for c in covers if str(c).strip()]
+    covers = [str(c).strip() for c in covers if str(c).strip()]
+    for v in cells + covers:
+        if "\r" in v or "\n" in v:
+            raise CatalogueError(f"{family}: line breaks are not allowed in cell values")
+    return family, cells, covers
 
 
 def _row_line(cells):

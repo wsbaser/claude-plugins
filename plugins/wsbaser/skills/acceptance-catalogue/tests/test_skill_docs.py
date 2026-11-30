@@ -22,7 +22,7 @@ class SkillDocsTest(unittest.TestCase):
         self.assertLessEqual(len(m.group(1).strip()), 1024)
 
     def test_named_paths_exist(self):
-        paths = set(re.findall(r"(?<![./\w-])scripts/\w+\.py", self.skill))
+        paths = set(re.findall(r"(?<!acceptance-verify/)(?<!\.\./)scripts/\w+\.py", self.skill))
         paths |= set(re.findall(r"references/[\w-]+\.md", self.skill))
         self.assertTrue(paths)
         for p in sorted(paths):

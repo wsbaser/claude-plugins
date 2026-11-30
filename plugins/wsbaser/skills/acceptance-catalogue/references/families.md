@@ -24,7 +24,7 @@ Lower-case, hyphenated, one scenario family per row, named for the user-visible 
 - `P4`: settings and cosmetic.
 - `P9`: `no code` rows.
 
-Lower runs first. Ties keep file order.
+Lower runs first. Ties go to the first row in file order, so the walking-skeleton family must be the first P1 row (`next --status open` names it).
 
 ## Layer and Oracle
 

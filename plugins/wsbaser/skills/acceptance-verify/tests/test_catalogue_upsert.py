@@ -111,6 +111,12 @@ class Upsert(unittest.TestCase):
         with self.assertRaises(CatalogueError):
             upsert("", [d, dict(d)])
 
+    def test_line_breaks_rejected(self):
+        d = {"family": "a", "layer": "api", "priority": 1}
+        for bad in ({"oracle": "x\ny"}, {"pages": "p\r"}, {"covers": ["a\nb"]}, {"layer": "api\nui"}):
+            with self.assertRaises(CatalogueError):
+                upsert("", [{**d, **bad}])
+
 
 if __name__ == "__main__":
     unittest.main()
