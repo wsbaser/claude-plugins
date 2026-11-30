@@ -117,6 +117,47 @@ class StepContract(unittest.TestCase):
         self.assertNotIn("contract", r)
         self.assertIn("needs: schema", out)
 
+    def test_contract_violation_fails_every_ac_of_a_multi_ac_step(self):
+        data = json.loads((self.wd / "run-data.json").read_text(encoding="utf-8"))
+        step = next(s for s in data["steps"] if s["id"] == "2.1")
+        step["ac"] = ["AC1", "AC2"]
+        wj(self.wd / "run-data.json", data)
+        raw = json.loads((CONTRACT / "requests" / "misspelled-field.json").read_text(encoding="utf-8"))
+        raw["checks"] = [dict(raw["checks"][0], ac="AC1"), dict(raw["checks"][0], what="Net on screen", ac="AC2")]
+        wj(self.wd / "results" / "raw" / "2.1.json", raw)
+        rc, out, err, r = self.run_step("2.1", "--schema", SCHEMA, "--fe", FE)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["status"], "fail")
+        self.assertEqual(r["acs"], {"AC1": "fail", "AC2": "fail"})
+        self.assertEqual(r["method"], "asserted")
+        keys = list(r)
+        self.assertEqual(keys[keys.index("status"):keys.index("status") + 3], ["status", "method", "acs"])
+        # Without a violation the per-AC verdicts are the checks' own.
+        raw["calls"] = json.loads((CONTRACT / "requests" / "valid.json").read_text(encoding="utf-8"))["calls"]
+        wj(self.wd / "results" / "raw" / "2.1.json", raw)
+        rc, out, err, r = self.run_step("2.1", "--schema", SCHEMA, "--fe", FE)
+        self.assertEqual(r["status"], "pass")
+        self.assertEqual(r["acs"], {"AC1": "pass", "AC2": "pass"})
+
+    def test_draft_cannot_claim_a_ui_step_checked(self):
+        wj(self.wd / "results" / "drafts" / "2.1.json", {"contractChecked": True})
+        rc, out, err, r = self.step("misspelled-field", schema=False)
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("contractChecked", r)
+        self.assertIn("needs: schema", out)
+
+    def test_cut_body_is_printed_as_not_checked(self):
+        data = json.loads((CONTRACT / "requests" / "valid.json").read_text(encoding="utf-8"))
+        body = json.loads(data["calls"][0]["req"])
+        body["note"] = "pay note " * 22300  # words, not one long token: scrub's email pattern is slow on those
+        data["calls"][0]["req"] = json.dumps(body, indent=2)[:200000]
+        wj(self.wd / "results" / "raw" / "2.1.json", data)
+        rc, out, err, r = self.run_step("2.1", "--schema", SCHEMA, "--fe", FE)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["status"], "pass")
+        self.assertEqual(r["contract"]["uncheckedBodies"], ["POST /api/demo/payslips/42/preview"])
+        self.assertIn("contract: body of POST /api/demo/payslips/42/preview cut at 200000 chars, not checked", out)
+
     def test_bad_schema_exits_with_error(self):
         bad = self.wd / "bad.json"
         bad.write_text('{"schemaVersion": 2}', encoding="utf-8")

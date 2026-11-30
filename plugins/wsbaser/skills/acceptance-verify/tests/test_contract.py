@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from helpers import FIXTURES, run_script
-from contract import check_call, check_calls, find_service, load_schema, match_route
+from contract import CAPTURE_MAX, check_call, check_calls, find_service, load_schema, match_route
 
 SCHEMA = FIXTURES / "contract" / "schema" / "demo.json"
 REQUESTS = FIXTURES / "contract" / "requests"
@@ -176,6 +176,25 @@ class Contract(unittest.TestCase):
         self.assertEqual(v[0]["expected"], "JSON body of PreviewPayslipRequest")
         self.assertTrue(v[0]["message"].endswith("request body is not JSON"))
         self.assertEqual(self.check(listing("/api/demo/payslips?period=2026-11")), [])
+
+    def test_body_cut_by_capture_is_not_checked_but_recorded(self):
+        # capture.js pretty-prints the body, then cuts it at CAPTURE_MAX chars with no marker.
+        call = preview(note="x" * (CAPTURE_MAX + 10))
+        call["req"] = call["req"][:CAPTURE_MAX]
+        call["url"] = call["url"].replace("?period=2026-11", "")  # the query is still checked
+        r = check_calls(self.schemas, [call, calls("valid.json")[1]])
+        self.assertEqual([x["rule"] for x in r["violations"]], ["missing-query"])
+        self.assertEqual(r["uncheckedBodies"], [PREVIEW])
+        self.assertEqual(r["checked"], 2)
+        # One char short of the limit is not a cut: still a bad body, and no uncheckedBodies key.
+        call["req"] = call["req"][:CAPTURE_MAX - 1]
+        r = check_calls(self.schemas, [call])
+        self.assertEqual([x["rule"] for x in r["violations"]], ["missing-query", "bad-body"])
+        self.assertNotIn("uncheckedBodies", r)
+
+    def test_capture_max_matches_capture_js(self):
+        js = (Path(__file__).resolve().parents[1] / "scripts" / "capture.js.txt").read_text(encoding="utf-8")
+        self.assertIn(f"const MAX = {CAPTURE_MAX};", js)
 
     def test_absolute_and_prefixed_urls_match(self):
         for url in ("https://host:7001/api/demo/payslips?period=x", "/gw/api/demo/payslips?period=x"):

@@ -19,7 +19,7 @@ It writes `<workdir>/schema/<module>.json` (`<module>` is the last dot segment o
 **How routes are found.** Two rules, in this order of authority:
 
 1. An attribute on a public type whose attribute type name ends in `RouteAttribute`, with constructor arguments `(string method, string template)` or `(string template)` plus an optional named `Method`. No method means `*` (any method).
-2. `--routes <overlay.json>`: a JSON list of route entries in the schema's own route shape (`method`, `path`, `params`, `query`, `body`, optional `notInBody`). An entry replaces a reflected route with the same `method` + `path`, or is added. An overlay `body` that names a type the schema does not hold exits 2.
+2. `--routes <overlay.json>`: a JSON list of route entries in the schema's own route shape (`method`, `path`, `params`, `query`, `body`, optional `notInBody`). `method` is uppercased (`"post"` is `POST`). An entry replaces a reflected route with the same `method` + `path`, or is added. An overlay `body` that names a type the schema does not hold exits 2.
 
 **How a DTO's properties split** for its route:
 
@@ -30,7 +30,7 @@ It writes `<workdir>/schema/<module>.json` (`<module>` is the last dot segment o
 
 A template parameter with no matching DTO property still appears in `params` (integer for `:int` and `:long` constraints, string otherwise).
 
-**Required** means the C# `required` modifier, an attribute named `RequiredAttribute` or `JsonRequiredAttribute`, or a validator rule `NotNullValidator` / `NotEmptyValidator` on the property. Validators are read by duck typing: a public non-abstract type whose base chain contains a generic `AbstractValidator<T>`, created with its parameterless constructor. One that cannot be created is skipped with a `warning:` line on stderr.
+**Required** means the C# `required` modifier, an attribute named `RequiredAttribute` or `JsonRequiredAttribute`, or a validator rule `NotNullValidator` / `NotEmptyValidator` on the property. A rule component under `.When(...)` / `.Unless(...)` (FluentValidation 11 sets `HasCondition` or `HasAsyncCondition` on it) does not make the property required. Validators are read by duck typing: a public non-abstract type whose base chain contains a generic `AbstractValidator<T>`, created with its parameterless constructor; an open generic validator (`PagedValidator<T> : AbstractValidator<T>`) is not read. One that cannot be created is skipped with a `warning:` line on stderr.
 
 **Names and enums.** A JSON name is `JsonPropertyNameAttribute`'s argument, else camelCase. `[JsonIgnore]` drops a property only with no `Condition` or `Condition = Always`; `WhenWritingNull` and `WhenWritingDefault` properties stay in the schema, because clients still send them. An enum is `string`-encoded when the enum type (or the property) carries a `JsonConverter` whose argument type name starts with `JsonStringEnumConverter`, else `number`. `[Flags]` gives `flags: true`.
 
@@ -73,7 +73,7 @@ Matching is as lenient as ASP.NET Core: field and query names compare case-insen
 | `path-param-type` | a path parameter that is not an integer where the route says integer | `path parameter "<name>" is "<v>", expected integer` |
 | `bad-body` | the request body is text that is not JSON (at `(body)`) | `request body is not JSON` |
 
-Notes. `at` is a JSON path (`lines[0].code`), `?<name>` for a query parameter, `{<name>}` for a path parameter. Query values use `wrong-type` and `enum-value`; the text starts `query parameter "<name>"` instead of `field "<at>"`. In the query a member name of the enum (any case) is accepted, because ASP.NET Core query binding accepts names; a non-member name is `enum-value`. `enum-as-string` applies to JSON bodies only. A body that is JSON but not an object is `wrong-type` at `(body)` (`request body is <kind>, expected <Type>`). An empty `req` on a body route is skipped (`capture.js` stores `""` for FormData and Blob bodies).
+Notes. `at` is a JSON path (`lines[0].code`), `?<name>` for a query parameter, `{<name>}` for a path parameter. Query values use `wrong-type` and `enum-value`; the text starts `query parameter "<name>"` instead of `field "<at>"`. In the query a member name of the enum (any case) is accepted, because ASP.NET Core query binding accepts names; a non-member name is `enum-value`. `enum-as-string` applies to JSON bodies only. A body that is JSON but not an object is `wrong-type` at `(body)` (`request body is <kind>, expected <Type>`). An empty `req` on a body route is skipped (`capture.js` stores `""` for FormData and Blob bodies). `capture.js` pretty-prints a JSON body and cuts it at 200000 characters (`MAX`, no marker; `CAPTURE_MAX` in `contract.py`): a body that long which is not JSON was cut, so its body is not checked (its path and query still are) and the request is listed in `contract.uncheckedBodies` (`["<METHOD> <path>"]`, present only when there is one).
 
 ## On a step
 
@@ -83,12 +83,12 @@ python <skill-dir>/scripts/step.py <workdir> <run-id> <id> --key N --schema <wor
 
 `--schema` is a file or a directory of `*.json` (default `<workdir>/schema/` when it holds any). `--fe` is the FE repo root, used to find the service. For a `ui` step with calls, `step.py` writes:
 
-- `contractChecked: true` and `contract` (`{schema, checked, unmatched, violations}`); a `ui` step with calls and no flag is audited `not-contract-checked`, invalid (see `references/evidence.md`);
-- for each violation, a failed check `Request contract: <route> <at>`; the step becomes `fail`;
+- `contractChecked: true` and `contract` (`{schema, checked, unmatched, violations}`, plus `uncheckedBodies` when a body was cut); on a `ui` step only `step.py` sets `contractChecked`, a draft's own value is dropped; a `ui` step with calls and no flag is audited `not-contract-checked`, invalid (see `references/evidence.md`);
+- for each violation, a failed check `Request contract: <route> <at>`; the step becomes `fail`, and so does every AC in its `acs` (the check carries no `ac`);
 - `cause` `product`, unless the draft says `known`;
 - `failure`: `expected` and `actual` of the first violation, `diagnosis` `Request contract: <message>; <message>…`, and `failure.where`: the FE Infrastructure service file and line (`<path relative to FE root>:<line>`) that builds the route. A `where` in the draft's own `failure` wins. Fallbacks: `7c.FrontEnd.Infrastructure (pass --fe to locate the service)` without `--fe`, and `7c.FrontEnd.Infrastructure: no service found for <METHOD> <template>` when `--fe` finds none.
 
-It prints `  contract: <n> checked, <n> violations, <n> unmatched (<schema file>)` and one `  contract: <message>` line per violation. With no schema on disk the step keeps its computed status, gets no `contractChecked`, and prints `  needs: schema: no contract schema found; emit it with scripts/contract_schema (references/contract-check.md) and pass --schema`: emit the schema and rerun. An empty `--schema` directory stops with `error: <dir>: no *.json contract schema`, and a schema that fails to load with `error: <text>`. A draft's own `http` list is checked as stored; its bodies are excerpts, so a body cut short there can show up as `bad-body`.
+It prints `  contract: <n> checked, <n> violations, <n> unmatched (<schema file>)` one `  contract: <message>` line per violation, and `  contract: body of <METHOD> <path> cut at 200000 chars, not checked` per cut body. With no schema on disk the step keeps its computed status, gets no `contractChecked`, and prints `  needs: schema: no contract schema found; emit it with scripts/contract_schema (references/contract-check.md) and pass --schema`: emit the schema and rerun. An empty `--schema` directory stops with `error: <dir>: no *.json contract schema`, and a schema that fails to load with `error: <text>`. A draft's own `http` list is checked as stored; its bodies are excerpts, so a body cut short there can show up as `bad-body`.
 
 ## Checking by hand
 

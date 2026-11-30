@@ -18,6 +18,9 @@ REDACTED = "[redacted]"
 INT_RE = re.compile(r"^-?\d+$")
 NUM_RE = re.compile(r"^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$")
 PARAM_RE = re.compile(r"^\{([^}:?=]+)(?::([^}?=]+))?\??\}$")
+# capture.js (scripts/capture.js.txt, `MAX`) pretty-prints a JSON body, then cuts it at this many UTF-16
+# units with no marker: a body that long which does not parse was cut, not malformed.
+CAPTURE_MAX = 200000
 
 
 # ---------------------------------------------------------------- schema
@@ -122,6 +125,7 @@ class _Checker:
         self.schema, self.route, self.request = schema, route, request
         self.route_name = f"{route.get('method', '*')} {route['path']}"
         self.out = []
+        self.cut = False  # the body was cut by capture.js and not checked
 
     def add(self, rule, at, expected, actual, text):
         self.out.append({
@@ -250,6 +254,9 @@ class _Checker:
             try:
                 req = json.loads(req)
             except ValueError:
+                if len(req.encode("utf-16-le", "surrogatepass")) // 2 >= CAPTURE_MAX:
+                    self.cut = True  # cut by capture.js: the body cannot be checked, the call's query and path still are
+                    return
                 self.add("bad-body", "(body)", f"JSON body of {type_key}", req[:80], "request body is not JSON")
                 return
         if not isinstance(req, dict):
@@ -313,8 +320,8 @@ class _Checker:
                          f'path parameter "{name}" is "{v}", expected integer')
 
 
-def check_call(schemas, call):
-    """None when no route matches the call; else its list of violations."""
+def _check(schemas, call):
+    """None when no route matches the call; else the _Checker that ran on it."""
     method = str(call.get("method") or "GET").upper()
     url = str(call.get("url") or "")
     match = match_route(schemas, method, url)
@@ -325,20 +332,33 @@ def check_call(schemas, call):
     checker.path(params)
     checker.query(url)
     checker.body(call.get("req", ""))
-    return checker.out
+    return checker
+
+
+def check_call(schemas, call):
+    """None when no route matches the call; else its list of violations."""
+    checker = _check(schemas, call)
+    return None if checker is None else checker.out
 
 
 def check_calls(schemas, calls):
+    """schema, checked, unmatched, violations; plus uncheckedBodies ("<METHOD> <path>" of each body capture.js
+    cut at CAPTURE_MAX, so it was not checked) when there is one."""
     result = {"schema": ", ".join(s.get("_file", "") for s in schemas), "checked": 0,
               "unmatched": [], "violations": []}
+    cut = []
     for call in calls:
-        found = check_call(schemas, call)
-        if found is None:
-            method = str(call.get("method") or "GET").upper()
-            result["unmatched"].append(f"{method} {urlsplit(str(call.get('url') or '')).path}")
+        checker = _check(schemas, call)
+        name = f"{str(call.get('method') or 'GET').upper()} {urlsplit(str(call.get('url') or '')).path}"
+        if checker is None:
+            result["unmatched"].append(name)
         else:
             result["checked"] += 1
-            result["violations"].extend(found)
+            result["violations"].extend(checker.out)
+            if checker.cut:
+                cut.append(name)
+    if cut:
+        result["uncheckedBodies"] = cut
     return result
 
 

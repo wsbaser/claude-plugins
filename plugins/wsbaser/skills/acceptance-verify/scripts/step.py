@@ -19,8 +19,9 @@ Writes  <workdir>/results/steps/<id>.json, and full response bodies under eviden
 
 Fills in by itself, unless the draft says otherwise:
   status   pass when every check holds, fail when one does not ("blocked"/"manual"/"skip" only from the draft)
-  method   asserted when there are checks
-  acs      one verdict per AC when the checks carry an `ac` (from key.colAc) and the step covers several ACs
+  method   asserted when there are checks (contract checks included)
+  acs      one verdict per AC when the checks carry an `ac` (from key.colAc) and the step covers several ACs;
+           counted after the contract check, whose failed checks (no `ac`) fail every covered AC
   shots    every <id>-<n>.webp in order; captions from the draft's "captions" list; the first one is the proof
   video    ui steps only: <id>.mp4 with dur = ms / 1000
   http     the step's API calls (raw + draft `calls`, redacted, excerpted), --key / --ok as in http_evidence.py;
@@ -29,7 +30,9 @@ Fills in by itself, unless the draft says otherwise:
   contract ui steps only: every call checked against the request-contract schema (--schema, else
            <workdir>/schema/*.json) with scripts/contract.py; sets contractChecked and `contract`, and each
            violation adds a failed check and fails the step (cause product unless the draft says known,
-           failure.where = the FE Infrastructure service found under --fe). No schema: unchecked, a needs line
+           failure.where = the FE Infrastructure service found under --fe). No schema: unchecked, a needs line.
+           On ui steps only this check sets contractChecked: a draft's contractChecked is dropped (api and sql
+           steps keep the draft's). A body capture.js cut at 200000 chars is listed, not checked.
 Prints the step's status and anything the reader would miss (a failed step without a cause or summary).
 """
 import json
@@ -107,6 +110,8 @@ def contract_check(r, draft, calls, wd, schema_flag, fe):
     viol = res["violations"]
     lines = [f"  contract: {res['checked']} checked, {len(viol)} violations, {len(res['unmatched'])} unmatched "
              f"({res['schema']})"] + [f"  contract: {v['message']}" for v in viol]
+    lines += [f"  contract: body of {name} cut at {contract.CAPTURE_MAX} chars, not checked"
+              for name in res.get("uncheckedBodies", [])]
     if not viol:
         return lines
     for v in viol:
@@ -172,16 +177,7 @@ def main():
         r["status"] = "pass" if all(c.get("ok") for c in checks) else "fail"
     else:
         r["status"] = "manual"
-    r["method"] = draft.get("method") or ("asserted" if checks else "observed")
-
-    covered = step.get("ac") or []
-    if len(covered) > 1 and any(c.get("ac") for c in checks):
-        acs = {}
-        for c in checks:
-            for ac in [c.get("ac")] if c.get("ac") else covered:
-                if ac in covered:
-                    acs[ac] = "fail" if (acs.get(ac) == "fail" or not c.get("ok")) else "pass"
-        r["acs"] = acs
+    r["method"] = None  # set after the contract check; kept here so the step file's key order stays the same
 
     ev = wd / "evidence" / run_id
     caps = draft.get("captions") or []
@@ -209,6 +205,8 @@ def main():
     if raw.get("actions"):
         r["actions"] = raw["actions"]
     for k in ("cause", "summary", "failure", "issue", "actions", "console", "tables", "records", "values", "notes", "retry", "workarounds", "severity", "contractChecked"):
+        if k == "contractChecked" and layer == "ui":
+            continue  # a ui step's contractChecked is step.py's own: only a real check sets it
         if k in draft:
             r[k] = draft[k]
     if draft.get("http"):  # the draft's own entries win, but never skip the redaction
@@ -225,6 +223,19 @@ def main():
         if checked:
             r["checks"] = list(checks)
             contract_lines = contract_check(r, draft, checked, wd, opt(a, "--schema"), opt(a, "--fe"))
+    # After the contract check: its failed checks carry no `ac`, so they fail every AC the step covers.
+    checks = r["checks"]
+    r["method"] = draft.get("method") or ("asserted" if checks else "observed")
+    covered = step.get("ac") or []
+    if len(covered) > 1 and any(c.get("ac") for c in checks):
+        acs = {}
+        for c in checks:
+            for ac in [c.get("ac")] if c.get("ac") else covered:
+                if ac in covered:
+                    acs[ac] = "fail" if (acs.get(ac) == "fail" or not c.get("ok")) else "pass"
+        items = list(r.items())
+        at = [k for k, _ in items].index("method") + 1
+        r = dict(items[:at] + [("acs", acs)] + items[at:])
     if layer == "sql":
         tables = r.get("tables") or []
         sql = [t for t in tables if str(t.get("source", "")).startswith("SQL:")]
