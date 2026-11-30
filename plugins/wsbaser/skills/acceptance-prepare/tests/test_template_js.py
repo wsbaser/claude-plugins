@@ -16,6 +16,12 @@ class TemplateJsTest(unittest.TestCase):
             r = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_template_js_defines_results_blocks(self):
+        src = TEMPLATE_JS.read_text(encoding="utf-8")
+        for needle in ("function findingsHtml", "function auditHtml", "function copyBug",
+                       "function copyText", "data-bug"):
+            self.assertIn(needle, src)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -483,6 +483,19 @@ ol.acts .verb { font-family: var(--font-mono); font-size: 11px; color: var(--mut
 .stats .sep { width: 1px; background: var(--line); align-self: stretch; }
 .res-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .res-grid { grid-template-columns: minmax(0, 1fr); } }
+.reg-row { margin: 4px 0; } .reg-row b { margin-right: 6px; }
+.audit-chip { font-size: 11px; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 6px; }
+.audit-weak { border-color: var(--warn-line); color: var(--warn); background: var(--warn-soft); }
+.audit-invalid { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+.audit-list { margin: 0; padding-left: 18px; }
+.finding { border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 6px; }
+.finding h3 { display: inline; margin: 0; font-size: var(--fs-sm, 14px); }
+.finding p { margin: 0; }
+.sev { font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 6px; }
+.sev-wrong-money { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }
+.sev-wrong-state { border-color: var(--warn-line); color: var(--warn); background: var(--warn-soft); }
+.sev-wrong-message, .sev-cosmetic { color: var(--skip); background: var(--skip-soft); }
+.vbtn.bug { justify-self: start; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 6px; text-decoration: none; color: var(--fg); background: var(--surface); }
 .chip.pass { border-color: var(--pass); color: var(--pass); } .chip.fail { border-color: var(--fail); color: var(--fail); background: var(--fail-soft); }

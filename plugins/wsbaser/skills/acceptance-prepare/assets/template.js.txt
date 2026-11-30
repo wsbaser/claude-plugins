@@ -671,9 +671,8 @@ function diffHtml(d) {
 function fixBtn(ids) {
   return '<button class="vbtn fix" data-fix="' + esc(ids.join(",")) + '" title="Copies a prompt for a Claude Code session: fix this, re-run the steps, update this page">Copy fix prompt</button>';
 }
-function copyFix(b) {
-  var txt = fixPrompt(b.getAttribute("data-fix").split(","));
-  function done(msg) { b.textContent = msg; setTimeout(function () { b.textContent = "Copy fix prompt"; }, 2500); }
+function copyText(b, txt, label) {
+  function done(msg) { b.textContent = msg; setTimeout(function () { b.textContent = label; }, 2500); }
   function fallback() {
     var ta = document.createElement("textarea");
     ta.value = txt; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
@@ -686,9 +685,23 @@ function copyFix(b) {
   }
   try { navigator.clipboard.writeText(txt).then(function () { done("Copied. Paste into Claude Code"); }, fallback); } catch (e) { fallback(); }
 }
+function copyFix(b) {
+  copyText(b, fixPrompt(b.getAttribute("data-fix").split(",")), "Copy fix prompt");
+}
+function bugText(f) {
+  var d = f.bugDraft || {};
+  return [d.summary, "Steps to reproduce:\n" + (d.repro || ""), "Expected:\n" + (d.expected || ""), "Actual:\n" + (d.actual || ""), "Where to start:\n" + (d.whereToStart || "")].join("\n\n");
+}
+function copyBug(b) {
+  var id = b.getAttribute("data-bug"),
+    f = ((R && R.findings) || []).filter(function (x) { return x.id === id; })[0];
+  if (f) copyText(b, bugText(f), "Copy bug draft");
+}
 document.addEventListener("click", function (e) {
   var b = e.target.closest && e.target.closest("[data-fix]");
   if (b) { e.preventDefault(); e.stopPropagation(); copyFix(b); }
+  var g = e.target.closest && e.target.closest("[data-bug]");
+  if (g) { e.preventDefault(); e.stopPropagation(); copyBug(g); }
 }, true);
 function evTotals() {
   var t = {
@@ -1182,6 +1195,62 @@ function chip(id) {
     "</a>"
   );
 }
+// Regression diff, evidence audit and findings (session 5). Every inserted value goes through esc.
+function regressionHtml() {
+  var run = (R && R.run) || {},
+    nf = run.newlyFailing || [],
+    np = run.newlyPassing || [];
+  if (!nf.length && !np.length) return "";
+  var base = run.diffBase
+    ? ' <span class="cap">against ' + esc(String(run.diffBase.finished || run.diffBase.id).slice(0, 16).replace("T", " ")) + "</span>"
+    : "";
+  function row(label, ids) {
+    return ids.length ? '<p class="reg-row"><b>' + label + '</b> <span class="chips">' + ids.map(chip).join("") + "</span></p>" : "";
+  }
+  return '<div class="sec reg"><h2>Since the last run' + base + "</h2>" + row("Newly failing", nf) + row("Newly passing", np) + "</div>";
+}
+function auditChip(a) {
+  if (!a || !a.grade || a.grade === "valid") return "";
+  var first = (a.reasons || [])[0];
+  return '<span class="audit-chip audit-' + esc(a.grade) + '" title="' + esc(first ? first.text : "") + '">' +
+    esc(a.grade) + (first ? ": " + esc(first.text) : "") + "</span>";
+}
+function auditHtml() {
+  var rows = steps.filter(function (s) {
+    var a = (RS[s.id] || {}).audit;
+    return a && (a.grade === "weak" || a.grade === "invalid");
+  });
+  if (!rows.length) return "";
+  return '<div class="sec audit"><h2>Evidence audit <span class="cap">' + rows.length + '</span></h2><ul class="audit-list">' +
+    rows.map(function (s) {
+      var a = RS[s.id].audit;
+      return "<li>" + chip(s.id) + ' <span class="audit-chip audit-' + esc(a.grade) + '">' + esc(a.grade) + "</span> " +
+        (a.reasons || []).map(function (r) { return esc(r.text); }).join(" ") + "</li>";
+    }).join("") + "</ul></div>";
+}
+function findingsHtml() {
+  var list = (R && R.findings) || [];
+  if (!list.length) return "";
+  function slug(v) { return String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+  return '<div class="sec findings"><h2>Findings <span class="cap">' + list.length + "</span></h2>" +
+    '<p class="cap">Filing is your decision: the skill only offers it.</p>' +
+    list.map(function (f) {
+      var v = f.violates, ex = f.expected || {};
+      return '<div class="finding"><div class="finding-head"><span class="sev sev-' + esc(slug(f.severity)) + '">' + esc(f.severity) + "</span> <h3>" + esc(f.issue) + "</h3></div>" +
+        (v ? '<p class="cap">Violates ' + esc(v.kind + " " + v.ref) + (v.text ? ": " + esc(v.text) : "") + "</p>" : "") +
+        '<p><b>Expected</b> ' + esc(ex.text || "") + (ex.source ? ' <span class="cap">(' + esc(ex.source) + ")</span>" : "") + "</p>" +
+        "<p><b>Actual</b> " + esc(f.actual || "") + "</p>" +
+        (f.where ? '<p><b>Where</b> <code>' + esc(f.where) + "</code></p>" : "") +
+        '<div class="chips">' + (f.steps || []).map(chip).join("") + "</div>" +
+        ((f.evidence || []).length
+          ? '<p class="finding-ev">' + f.evidence.map(function (e) {
+              return '<a href="#" data-go="' + esc(e.step) + '">' + esc(e.kind + (e.label ? ": " + e.label : e.src ? ": " + e.src : "")) + "</a>";
+            }).join(" · ") + "</p>"
+          : "") +
+        ((f.families || []).length ? '<p class="cap">Families: ' + f.families.map(esc).join(", ") + "</p>" : "") +
+        '<button class="vbtn bug" data-bug="' + esc(f.id) + '" title="Copies a bug draft as plain text">Copy bug draft</button></div>';
+    }).join("") + "</div>";
+}
 // Steps that fail for one reason (results issue) show as one item, not one red card per step.
 function groupAtt(list) {
   var seen = {}, out = [];
@@ -1269,8 +1338,12 @@ function renderResults() {
       return st[a] === "todo";
     }).length;
   var done = Object.keys(RS).length;
-  var cls = run.inProgress ? "part" : nf ? "bad" : nt ? "part" : "ok";
-  var head = run.inProgress
+  var au = run.audit || {},
+    bad = !!(run.audit && run.audit.invalid > 0) && !run.inProgress;
+  var cls = run.inProgress ? "part" : bad || nf ? "bad" : nt ? "part" : "ok";
+  var head = bad
+    ? "Not a pass: " + au.invalid + " step(s) have invalid evidence"
+    : run.inProgress
     ? "Run in progress: " + done + " of " + steps.length + " steps done" + (nf ? ", " + nf + " acceptance criteria already fail" : "")
     : nf
     ? "Not ready to close: " +
@@ -1484,6 +1557,9 @@ function renderResults() {
       "</div>";
   $("results-inner").innerHTML =
     h +
+    regressionHtml() +
+    auditHtml() +
+    findingsHtml() +
     '<div class="res-grid"><div class="doc-inner">' +
     left +
     '</div><div class="doc-inner">' +
