@@ -90,13 +90,12 @@ def build_findings(data, steps, run):
         groups.setdefault(key, []).append(sid)
     defs = {s["id"]: s for s in data.get("steps") or []}
     meta = data.get("meta") or {}
-    out = []
+    out, used = [], set()
     for key, sids in groups.items():
         sevs = [severity_of(sid, steps[sid]) for sid in sids]
         first = sids[0]
         st = steps[first]
         issue = steps[first].get("issue") or key
-        ac_ids = next((defs[s].get("ac") for s in sids if defs.get(s, {}).get("ac")), [])
         viol = next((v for v in (violates(data, s, defs.get(s, {}).get("ac") or []) for s in sids) if v), None)
         exp, act = expected_actual(st)
         src = ""
@@ -115,8 +114,14 @@ def build_findings(data, steps, run):
         fams = [meta["family"]] if meta.get("family") else []
         for s in sids:
             fams += (steps[s].get("failure") or {}).get("affects") or []
+        base = (slug(issue) if st.get("issue") else "") or f"step-{first}"
+        fid, n = base, 1
+        while fid in used:
+            n += 1
+            fid = f"{base}-{n}"
+        used.add(fid)
         entry = {
-            "id": (slug(issue) if st.get("issue") else "") or f"step-{first}",
+            "id": fid,
             "issue": issue,
             "severity": max(sevs, key=lambda v: -SEVERITIES.index(v)),
             "steps": sids,
@@ -132,4 +137,4 @@ def build_findings(data, steps, run):
         }
         entry["bugDraft"] = bug_draft(entry, meta.get("appBase") or meta.get("ticketUrl") or "", fix.get("summary"))
         out.append(entry)
-    return out
+    return sorted(out, key=lambda e: SEVERITIES.index(e["severity"]))

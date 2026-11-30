@@ -266,6 +266,8 @@
       lines.push('Evidence: ' + t.checks + ' checks, ' + t.shots + ' screenshots, ' + t.videos + ' videos, ' + t.http + ' API calls.');
       (R.run.env && R.run.env.builds || []).forEach(function (b) { lines.push('Build ' + b.label + ': ' + b.value); });
     }
+    var au = R && R.run && R.run.audit;
+    if (au && au.invalid > 0) lines.push('Not a pass: ' + au.invalid + ' step(s) have invalid evidence (' + (au.invalidSteps || []).join(', ') + ')');
     lines.push('');
     Object.keys(acMap).forEach(function (a) { var st = acStatus(acMap[a][1], a); lines.push(a + ': ' + (st === 'todo' ? 'not complete' : st.toUpperCase()) + ' - ' + acMap[a][0]); });
     var f = steps.filter(function (s) { return effRes(s.id) === 'fail'; });
@@ -1343,7 +1345,7 @@ function renderResults() {
     bad = !!(run.audit && run.audit.invalid > 0) && !run.inProgress;
   var cls = run.inProgress ? "part" : bad || nf ? "bad" : nt ? "part" : "ok";
   var head = bad
-    ? "Not a pass: " + au.invalid + " step(s) have invalid evidence"
+    ? "Not a pass: " + au.invalid + " step(s) have invalid evidence" + (nf ? "; " + nf + " of " + acs.length + " acceptance criteria fail" : "")
     : run.inProgress
     ? "Run in progress: " + done + " of " + steps.length + " steps done" + (nf ? ", " + nf + " acceptance criteria already fail" : "")
     : nf

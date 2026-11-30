@@ -58,7 +58,21 @@ class ResultsTemplate(unittest.TestCase):
         src = TEMPLATE.read_text(encoding="utf-8")
         self.assertRegex(src, r"run\.audit\s*&&\s*run\.audit\.invalid\s*>\s*0")
         self.assertRegex(src, r"bad\s*\?\s*\"Not a pass: \"")
-        self.assertEqual(len(re.findall(r"Not a pass", src)), 1)
+        self.assertEqual(len(re.findall(r"Not a pass", src)), 2)  # heading and sign-off summary
+
+    def test_summary_text_says_not_a_pass_on_invalid_evidence(self):
+        src = TEMPLATE.read_text(encoding="utf-8")
+        m = re.search(r"function summaryText\(\).*?return lines\.join", src, re.S)
+        self.assertIsNotNone(m)
+        body = m.group(0)
+        self.assertRegex(body, r"au\.invalid\s*>\s*0")
+        self.assertIn("Not a pass: ", body)
+        self.assertIn("invalidSteps", body)
+
+    def test_heading_mentions_failing_criteria_with_invalid_evidence(self):
+        src = TEMPLATE.read_text(encoding="utf-8")
+        m = re.search(r"var head = bad(.*?)run\.inProgress", src, re.S)
+        self.assertIn("acceptance criteria fail", m.group(1))
 
     def test_step_card_header_calls_audit_chip(self):
         src = TEMPLATE.read_text(encoding="utf-8")

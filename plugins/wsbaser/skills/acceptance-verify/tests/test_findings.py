@@ -37,6 +37,17 @@ class Findings(unittest.TestCase):
         self.assertEqual([f["issue"] for f in out], ["Gross differs", "Other"])
         self.assertEqual(out[0]["steps"], ["1.1", "2.1"])
 
+    def test_colliding_slugs_get_a_suffix(self):
+        steps = {"1.1": fail(issue="Gross differs"), "2.1": fail(issue="Gross  differs!"), "2.3": fail(issue="gross differs")}
+        ids = [f["id"] for f in findings.build_findings(data(), steps, {})]
+        self.assertEqual(ids, ["gross-differs", "gross-differs-2", "gross-differs-3"])
+
+    def test_sorted_by_severity_stable(self):
+        steps = {"1.1": fail(issue="A", severity="cosmetic"), "2.1": fail(issue="B", severity="wrong money"),
+                 "2.3": fail(issue="C", severity="cosmetic"), "9.9": fail(issue="D", severity="wrong money")}
+        out = findings.build_findings(data(), steps, {})
+        self.assertEqual([f["issue"] for f in out], ["B", "D", "A", "C"])
+
     def test_step_without_issue_gets_its_own_entry(self):
         out = findings.build_findings(data(), {"2.1": fail(issue=None)}, {})
         self.assertEqual(out[0]["id"], "step-2.1")

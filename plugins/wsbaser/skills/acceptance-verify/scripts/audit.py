@@ -28,6 +28,8 @@ BEARER = re.compile(r"(?i)bearer\s+(?!\[redacted\])[\w.\-=]{8,}")
 JWT = re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{4,}")
 AWS = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 QUERY = re.compile(r"[?&]([\w.\-]+)=([^&#\s\"']*)")
+BASIC = re.compile(r"(?i)\bauthorization\s*:\s*basic\s+(?!\[redacted\])[\w.\-=+/]{4,}")
+CRED_KEYS = set(URL_SECRETS) | {"authorization", "cookie"}
 AT_TOKEN = re.compile(r"\bAT\b|\bAT-")
 
 
@@ -54,9 +56,30 @@ def strings(node):
 
 
 def has_credential(text):
-    if SECRET.search(text) or BEARER.search(text) or JWT.search(text) or AWS.search(text):
+    if SECRET.search(text) or BEARER.search(text) or JWT.search(text) or AWS.search(text) or BASIC.search(text):
         return True
     return any(name.lower() in URL_SECRETS and value != "[redacted]" for name, value in QUERY.findall(text))
+
+
+def is_redacted(value):
+    rest = value.replace("[redacted]", "").strip().lower()
+    return rest in ("", "bearer", "basic")
+
+
+def node_has_credential(node):
+    """A credential in any string value, or under a credential-named key (password, Cookie, Authorization...)."""
+    if isinstance(node, str):
+        return has_credential(node)
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if (isinstance(k, str) and k.strip().lower() in CRED_KEYS and isinstance(v, str)
+                    and v.strip() and not is_redacted(v)):
+                return True
+            if node_has_credential(v):
+                return True
+    elif isinstance(node, list):
+        return any(node_has_credential(v) for v in node)
+    return False
 
 
 def evidence_has_credential(text):
@@ -67,11 +90,11 @@ def evidence_has_credential(text):
         parsed = json.loads(text)
     except ValueError:
         return False
-    return any(has_credential(s) for s in strings(parsed))
+    return node_has_credential(parsed)
 
 
 def has_pair(check):
-    return isinstance(check, dict) and bool(check.get("expected")) and "actual" in check
+    return isinstance(check, dict) and check.get("expected") not in (None, "") and "actual" in check
 
 
 def reason(code, text, grade):
@@ -132,7 +155,7 @@ def record_reasons(step, run):
 
 def credential_reasons(step, evidence_texts, evidence_names):
     out = []
-    if any(has_credential(s) for s in strings(step)):
+    if node_has_credential(step):
         out.append(reason("credential", "A credential-looking value is in the step file.", "invalid"))
     for text, name in zip(evidence_texts, evidence_names or [None] * len(evidence_texts)):
         if evidence_has_credential(text):

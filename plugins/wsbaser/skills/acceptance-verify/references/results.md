@@ -30,7 +30,7 @@
 
 - `user` describes the account, e.g. "configured test account" or a role. It is never a password, and it is not an email address either unless the config says that's fine.
 - `partial: true` re-runs only some steps. Earlier results of the other steps are kept, together with their published evidence.
-- `finish.py` also adds `suffix` (the run's record suffix, when set), `"audit"` (`{valid, weak, invalid, notAPass, invalidSteps}`), `newlyFailing` and `newlyPassing` (step ids against the previous run), and `diffBase` (`{id, finished}` of that run, or null). The baseline is `results/previous/run.json` (`{id, finished, steps: {<id>: <status>}}`), written by `finish.py --mark-published` for final runs only.
+- `suffix` is the run's record suffix (when it has one). The runner writes it in `run.json`; `finish.py` does not. `finish.py` adds `"audit"` (`{valid, weak, invalid, notAPass, invalidSteps}`), `newlyFailing` and `newlyPassing` (step ids against the previous run), and `diffBase` (`{id, finished}` of that run, or null). The baseline is `results/previous/run.json` (`{id, finished, steps: {<id>: <status>}}`), written by `finish.py --mark-published` for final runs only.
 - `finish.py` adds `previous` (a short history of earlier runs) by itself.
 
 ## results/steps/&lt;id&gt;.json

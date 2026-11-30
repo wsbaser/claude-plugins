@@ -103,6 +103,39 @@ class GradeStep(unittest.TestCase):
             step["http"][0]["res"] = text
             self.assertEqual(grade_step(step, run(), True)["grade"], "valid", text)
 
+    def test_credential_under_a_secret_key_is_invalid(self):
+        cases = [{"values": {"password": "hunter2"}}, {"headers": {"Cookie": "sid=abc123"}},
+                 {"headers": {"Authorization": "Basic dXNlcjpwYXNz"}}, {"headers": {"authorization": "Token abc"}},
+                 {"client_secret": "zzz"}]
+        for extra in cases:
+            step = clean_ui_step()
+            step["http"][0].update(extra)
+            res = grade_step(step, run(), True)
+            self.assertEqual(res["grade"], "invalid", extra)
+            self.assertIn("credential", codes(res), extra)
+            leaked = json.dumps(list(extra.values())[0]).split('"')[-2]
+            self.assertNotIn(leaked, json.dumps(res))
+        res = grade_step(clean_ui_step(), run(), True, evidence_texts=['{"headers": {"Cookie": "sid=abc123"}}'])
+        self.assertEqual(res["grade"], "invalid")
+        step = clean_ui_step()
+        step["http"][0]["res"] = "Authorization: Basic dXNlcjpwYXNz"
+        self.assertEqual(grade_step(step, run(), True)["grade"], "invalid")
+
+    def test_redacted_secret_keys_stay_valid(self):
+        for extra in ({"values": {"password": "[redacted]"}}, {"headers": {"Cookie": "[redacted]", "Authorization": "Bearer [redacted]"}},
+                      {"values": {"password": ""}}):
+            step = clean_ui_step()
+            step["http"][0].update(extra)
+            self.assertEqual(grade_step(step, run(), True)["grade"], "valid", extra)
+
+    def test_expected_zero_or_false_counts_as_a_pair(self):
+        for exp in (0, False, "0"):
+            res = grade_step(clean_ui_step(checks=[{"what": "x", "expected": exp, "actual": exp, "ok": True}]), run(), True)
+            self.assertEqual(res["grade"], "valid", exp)
+        for exp in (None, ""):
+            res = grade_step(clean_ui_step(checks=[{"what": "x", "expected": exp, "actual": "1", "ok": True}]), run(), True)
+            self.assertIn("no-pair", codes(res))
+
     def test_blocked_and_skip_steps_are_valid(self):
         for step in ({"id": "3.1", "status": "blocked", "needs": "2.1"}, {"id": "3.2", "status": "skip"}):
             res = grade_step(step, run(), True)

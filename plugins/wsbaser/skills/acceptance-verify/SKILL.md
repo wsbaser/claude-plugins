@@ -237,7 +237,7 @@ Give each issue to a subagent when there are several (they read code in parallel
 
 ## 6. Finish, preview, publish
 
-1. Write `results/run.json` (`scripts/scope.py` has already written its `env.target` and `scope`; keep them): run id, who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
+1. Write `results/run.json` (`scripts/scope.py` has already written its `env.target` and `scope`; keep them): run id, the run's record `suffix` when it has a per-run suffix (the audit checks created records against it), who ran it, start and end time, environment, builds, runner notes and `artifact` (the link you publish to; the page's **Copy fix prompt** buttons put it in the prompt they copy). Follow `references/results.md`. Step recordings sit on their steps, not here. For a re-run of only some steps, set `"partial": true`, so earlier results and their published files are kept. Set `"inProgress": true` for the publishes after each phase, and leave it out of the last one.
 2. Build:
    ```bash
    python <skill-dir>/scripts/finish.py <workdir>

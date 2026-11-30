@@ -94,6 +94,9 @@ def attach_rca(wd, steps, new_steps, in_progress):
     f = wd / "results" / "rca.json"
     entries = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
     ok = True
+    if audit.node_has_credential(entries):
+        print("error: results/rca.json: a credential-looking string in the root-cause analysis")
+        return False
     if not isinstance(entries, list):
         print("error: results/rca.json must be a list of entries")
         return False
@@ -199,14 +202,14 @@ def main():
     except ValueError as e:
         sys.exit(f"error: {e}")
     results = {"run": run, "values": values, "videos": videos, "records": records, "steps": steps, "findings": found}
-    (wd / "results" / "findings.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     data["results"] = results
     live = manifest(wd)
     published = (files_of(prev) if partial else set()) | set(live["files"])
     page = wd / f"{data['meta']['ticket']}-acceptance.html"
-    (wd / "run-data.final.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     if not build.build(data, page, published):
         sys.exit(1)
+    (wd / "results" / "findings.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    (wd / "run-data.final.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
 
     wanted = files_of(results)
     # Send what is new or changed since the last publish of this run; the rest is already in the artifact.

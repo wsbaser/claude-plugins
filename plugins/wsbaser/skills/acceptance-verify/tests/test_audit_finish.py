@@ -77,6 +77,30 @@ class AuditWiring(unittest.TestCase):
         self.assertIn("credential", out)
         self.assertEqual(list(self.wd.glob("*-acceptance.html")), [])
 
+    def test_refused_build_leaves_no_findings_file(self):
+        s = clean_api_step(id="1.1", status="fail", cause="product", issue="Bad", summary="x",
+                           checks=[{"what": "x", "expected": "1", "actual": "2", "ok": False}],
+                           shots=[{"src": "evidence/r-1/missing.png"}])
+        wj(self.wd / "results" / "steps" / "1.1.json", s)
+        wj(self.wd / "results" / "rca.json", [{"issue": "Bad", "rootCause": {"summary": "s", "confidence": "high", "proof": "p"},
+                                               "fix": {"summary": "f"}}])
+        rc, out, err = run_script("finish.py", self.wd)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("error:", out)
+        self.assertNotIn("findings", out.split("error:")[0])
+        self.assertFalse((self.wd / "results" / "findings.json").exists())
+        self.assertFalse((self.wd / "run-data.final.json").exists())
+
+    def test_finish_refuses_a_credential_in_rca(self):
+        wj(self.wd / "results" / "steps" / "1.1.json", clean_api_step(id="1.1"))
+        wj(self.wd / "results" / "rca.json", [{"issue": "x", "rootCause": {"summary": "token leaked", "proof": "Authorization: Basic dXNlcjpwYXNz"}}])
+        rc, out, err = run_script("finish.py", self.wd)
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("error: results/rca.json", out)
+        self.assertNotIn("dXNlcjpwYXNz", out)
+        self.assertEqual(list(self.wd.glob("*-acceptance.html")), [])
+        self.assertFalse((self.wd / "results" / "findings.json").exists())
+
     def test_partial_run_keeps_audit_of_kept_steps(self):
         for s in (clean_api_step(id="1.1"), clean_api_step(id="1.2", checks=[{"what": "x", "actual": "1", "ok": True}])):
             wj(self.wd / "results" / "steps" / f"{s['id']}.json", s)
