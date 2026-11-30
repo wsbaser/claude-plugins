@@ -123,6 +123,11 @@ class CoverageTests(unittest.TestCase):
             "no-glob": {"endpoints": {"repo": "be", "dirs": ["x"]}},
             "bad-regex": with_(pattern="("),
             "no-group": with_(pattern="class"),
+            "optional-group-never-matches": with_(pattern=r"zzz(\w+)?"),
+            "absolute-glob": with_(glob="/abs/*.cs"),
+            "dotdot-glob": with_(glob="../*.cs"),
+            "absolute-dir": with_(dirs=["/etc"]),
+            "dotdot-dir": with_(dirs=["../x"]),
             "spec-not-object": {"endpoints": 3},
         }
         for label, content in cases.items():
@@ -134,6 +139,15 @@ class CoverageTests(unittest.TestCase):
                 self.assertEqual(rc, 2, err)
                 self.assertTrue(err.startswith("error:"), err)
                 self.assertNotIn("Traceback", err)
+
+    def test_optional_group_does_not_crash(self):
+        layout = json.loads(json.dumps(coverage.LAYOUTS["payroll"]))
+        layout["endpoints"]["pattern"] = r"(\w+)?"
+        lf = self.tmp / "layout.json"
+        lf.write_text(json.dumps(layout), encoding="utf-8")
+        rc, _, err = self.run_cli("--layout", lf)
+        self.assertIn(rc, (0, 1))
+        self.assertNotIn("Traceback", err)
 
     def test_name_only_in_table_row_counts(self):
         text = catalogue.upsert(self.cat.read_text(encoding="utf-8"),

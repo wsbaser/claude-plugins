@@ -55,7 +55,8 @@ def _scan_category(name, spec, root):
                 continue
             if "pattern" in spec:
                 for m in re.finditer(spec["pattern"], _read(f)):
-                    found.add(m.group(1))
+                    if m.group(1):
+                        found.add(m.group(1))
                 continue
             stem = f.stem
             if "stem_contains" in spec and spec["stem_contains"] not in stem:
@@ -84,6 +85,10 @@ def validate_layout(layout):
         for key in ("glob", "pattern", "require", "stem_contains", "exclude_stem"):
             if key in spec and not (isinstance(spec[key], str) and spec[key]):
                 raise CoverageError(f"layout {name}: {key} must be a non-empty string")
+        for rel in [*dirs, spec.get("glob", "")]:
+            norm = rel.replace("\\", "/")
+            if norm.startswith("/") or re.match(r"^[A-Za-z]:", norm) or ".." in norm.split("/"):
+                raise CoverageError(f"layout {name}: {rel!r} must be a relative path without '..'")
         if "glob" not in spec:
             raise CoverageError(f"layout {name}: missing glob")
         if "pattern" in spec:
@@ -164,6 +169,6 @@ def _main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(_main(sys.argv[1:]))
-    except (CoverageError, CatalogueError) as e:
+    except (CoverageError, CatalogueError, OSError, ValueError, NotImplementedError, re.error) as e:
         print(f"error: {e}", file=sys.stderr)
         sys.exit(2)
