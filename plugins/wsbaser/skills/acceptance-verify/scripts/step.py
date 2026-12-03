@@ -84,12 +84,13 @@ BACKEND_PARTS = ("request", "setup")  # each "real" or "mocked"
 
 
 def mock_workarounds(wd):
-    """Names of the run's workarounds that answer in place of the server (kind "mock")."""
+    """Names of the run's workarounds that may answer in place of the server: kind "mock", or no kind
+    (an undeclared workaround is treated as a mock, so it cannot pass as the real backend)."""
     p = wd / "results" / "run.json"
     if not p.is_file():
         return set()
     run = json.loads(p.read_text(encoding="utf-8"))
-    return {w.get("name") for w in run.get("workarounds") or [] if isinstance(w, dict) and w.get("kind") == "mock"}
+    return {w.get("name") for w in run.get("workarounds") or [] if isinstance(w, dict) and w.get("kind") != "patch"}
 
 
 def backend_of(draft, status, mocks_used, sid):
@@ -107,6 +108,12 @@ def backend_of(draft, status, mocks_used, sid):
         sys.exit(f"error: step {sid}: backend must be an object with request and setup")
     b = dict(b)
     b.setdefault("setup", "real")
+    # Mocked calls and the reason end up on a shared page: redact them like the step's http entries.
+    if isinstance(b.get("why"), str):
+        b["why"] = scrub(b["why"])
+    if isinstance(b.get("mocks"), dict):
+        b["mocks"] = {k: [scrub(scrub_url(x)) if isinstance(x, str) else x for x in v] if isinstance(v, list) else v
+                      for k, v in b["mocks"].items()}
     for part in BACKEND_PARTS:
         if b.get(part) not in ("real", "mocked"):
             sys.exit(f"error: step {sid}: backend.{part} must be real or mocked")

@@ -58,6 +58,12 @@ class BackendRecord(unittest.TestCase):
         errors, _ = validate(dict(PASS, workarounds=["status-stub"], backend=b), [STUB])
         self.assertEqual(errors, [])
 
+    def test_workaround_without_kind_counts_as_mock(self):
+        stub = {"name": "status-stub", "what": "answers GET /status"}
+        errors, warnings = validate(dict(PASS, workarounds=["status-stub"], backend={"request": "real", "setup": "real"}), [stub])
+        self.assertTrue(any("request and setup are real" in e for e in errors))
+        self.assertTrue(any("no kind; treated as mock" in w for w in warnings))
+
     def test_manual_step_needs_no_backend(self):
         errors, warnings = validate({"status": "skip", "summary": "left out"})
         self.assertFalse([m for m in errors + warnings if "backend" in m])

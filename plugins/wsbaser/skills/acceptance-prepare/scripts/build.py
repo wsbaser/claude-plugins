@@ -239,10 +239,16 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
     for k in (res.get("values") or {}):
         if k not in fields:
             errors.append(f"results.values.{k} is not a field in data.groups")
+    # A workaround without a kind is treated as a mock, so an undeclared stub cannot pass as the real backend.
     mock_names = {w.get("name") for w in run.get("workarounds") or []
-                  if isinstance(w, dict) and w.get("kind") == "mock"}
+                  if isinstance(w, dict) and w.get("kind") != "patch"}
     for w in run.get("workarounds") or []:
-        if isinstance(w, dict) and w.get("kind") not in (None, "mock", "patch"):
+        if not isinstance(w, dict):
+            continue
+        if w.get("kind") is None:
+            warnings.append(f"results.run.workarounds '{w.get('name')}': no kind; treated as mock. Set kind mock "
+                            f"(answers in place of the server) or patch (changes the request; the server still answers)")
+        elif w["kind"] not in ("mock", "patch"):
             errors.append(f"results.run.workarounds '{w.get('name')}': kind must be mock (answers in place of "
                           f"the server) or patch (changes the request; the server still answers)")
     for sid, r in (res.get("steps") or {}).items():

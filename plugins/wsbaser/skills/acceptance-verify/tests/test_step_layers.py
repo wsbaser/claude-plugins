@@ -182,6 +182,23 @@ class StepLayers(unittest.TestCase):
         self.assertEqual(r["backend"], b)
         self.assertNotIn("needs: backend", out)
 
+    def test_workaround_without_kind_needs_backend(self):
+        self.put("results/run.json", {"workarounds": [{"name": "stub", "what": "answers GET /x"}]})
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"workarounds": ["stub"]})
+        rc, out, err, r = self.step("1.1")
+        self.assertNotIn("backend", r)
+        self.assertIn("needs: backend", out)
+
+    def test_backend_record_is_redacted(self):
+        b = {"request": "mocked", "setup": "real", "why": "token Bearer abc.def.ghi leaked",
+             "mocks": {"request": ['GET /x -> {"password": "hunter2"}']}}
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"backend": b})
+        rc, out, err, r = self.step("1.1")
+        self.assertNotIn("hunter2", json.dumps(r["backend"]))
+        self.assertNotIn("abc.def.ghi", r["backend"]["why"])
+
     def test_mocked_backend_without_why_needs_it(self):
         self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
         self.put("results/drafts/1.1.json", {"backend": {"request": "real", "setup": "mocked"}})
