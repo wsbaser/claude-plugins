@@ -157,12 +157,27 @@ The step file exists before the next step starts, so a crash loses nothing and a
 1. Only for a phase that contains `ui` steps (`api` and `sql` steps have no clip): check the clips: `python <skill-dir>/scripts/clipcheck.py <workdir>`, open the printed `file:///…/clipcheck.html` in a page that is not recording, wait for the title `done`, save `() => window.__clipcheck` to `results/clipcheck.json`, then `clipcheck.py <workdir> --apply results/clipcheck.json`. It drops damaged clips and fixes compressed ones, with a note on the step. A problem found here is fixed in the next phase (restart the ticker, no second tab), not discovered by the reader.
 2. Publish the progress: `run.json` with `"inProgress": true`, then section 6 below (no root-cause analysis yet; it comes once, after the last phase). The page says "Run in progress: 9 of 27 steps done". The user sees results while the run goes on and never has to ask for status. The user may stop after any phase and continue with `--resume`.
 
-**When the environment blocks every step** (for example, the deployed frontend and backend disagree), first try a workaround that keeps the user's path real. For a request the app sends wrong or incomplete, copy `scripts/patch.js.txt` to `<workdir>/patches/<name>.js` and fill in its rule: it already decodes Blazor's byte bodies, only fills what is missing, and counts what it changed (`window.__avPatch_<name>.hits()`). Load it after the helper, and in every `initScript`. If it works:
+**When the environment blocks every step** (for example, the deployed frontend and backend disagree), first try a workaround that keeps the user's path real. A workaround is a `patch` (it changes what the app sends; the real server still answers) or a `mock` (it answers in place of the server); give each its `kind` in `run.json` `workarounds`. For a request the app sends wrong or incomplete, copy `scripts/patch.js.txt` to `<workdir>/patches/<name>.js` and fill in its rule: it already decodes Blazor's byte bodies, only fills what is missing, and counts what it changed (`window.__avPatch_<name>.hits()`). Load it after the helper, and in every `initScript`. If it works:
 - mark the first affected step `fail` with cause `env`;
 - describe the workaround exactly in `run.notes`, and name it in `workarounds` on each step it touched;
 - carry on.
 
 If no workaround keeps the test meaningful, stop and report.
+
+### Real backend or mocks
+
+The reader decides from the page how far to trust each pass, and a pass on a mocked answer proves much less than one on the real backend: it shows the frontend handles that answer, not that the backend gives it. So every step says which it was, and a mocked one says why.
+
+- **Real backend first.** Do every step against the real server. Mock an answer only when the real backend cannot give the step its state: a dependency that fails in this environment (the provider answers 500), a state the UI cannot produce (a provider rejection), or one you may not produce on shared data. "It was faster" is not a reason.
+- **Try it for real before mocking, and keep that outcome.** What the real backend did (the 500, the generic toast) goes on the step as a `detail` shot and in its notes. It is often a finding of its own.
+- **Never mock to make a failing step pass.** If the real backend gives the wrong answer, the step fails with that answer.
+- **Record it on the step**, in the draft's `backend`, as two separate answers, each `real` or `mocked`:
+  - `request`: the request whose answer the step checks (the status read behind the banner, the save behind the button). This one decides how far the pass can be trusted;
+  - `setup`: how the step reached its starting state (e.g. a faked `GET /onboarding` that makes a wizard step reachable).
+
+  Both `real` is the default `step.py` writes. A mocked part needs `why`, one plain sentence the reader understands without the notes ("Activating on dev answers 500, so the on-state cannot be produced for real"), and its calls under `mocks.request` or `mocks.setup`, each with what it answered (`GET /electronic-invoicing/status -> 1 (on)`). Format: `references/results.md`.
+
+The page then shows a **Request: real** or **Request: mocked** tag on every step, plus a quieter **Setup mocked** tag when the set-up was faked; a click on either opens a popup with the why and the mocked calls. The Results tab counts the steps per kind and marks each AC that passes only on a mocked request, so a mocked pass never reads as a backend proof.
 
 **Verify, don't eyeball.**
 - Read the expected text or value from the DOM, or from the API response, and compare it to the Expect wording, normalising only whitespace. Record each comparison as a check with `expected`, `actual` (exactly as read), `ok` and `how`.
@@ -222,7 +237,7 @@ A control you can't operate, a screen you can't reach, a request that isn't auth
 
 Write what worked into the app notes so the next run starts with it. If all five fail, the step is `fail`, cause `run`, with every approach you tried in `failure.diagnosis`. That is honest about whose problem it is, and it stays red until someone fixes the runner or the app.
 
-**Before finishing, count.** Every step has a result; no `blocked` without a failed `needs` step; no `manual` the page didn't mark `human`; no step passed on data other than the run's own. If any of these fail, go back and do the step.
+**Before finishing, count.** Every step has a result; no `blocked` without a failed `needs` step; no `manual` the page didn't mark `human`; no step passed on data other than the run's own; every pass or fail has a `backend` with `request` and `setup`, and each mocked part a `why` and its calls. If any of these fail, go back and do the step.
 
 ## 5. Root cause and fix
 
@@ -243,7 +258,7 @@ Give each issue to a subagent when there are several (they read code in parallel
    ```bash
    python <skill-dir>/scripts/finish.py <workdir>
    ```
-   Fix every `error:`. It checks that every referenced file exists, that every fail has a cause, that every `product` failure of this run has a root cause, and that nothing looks like a credential. It writes the page and `publish.json`.
+   Fix every `error:`. It checks that every referenced file exists, that every fail has a cause, that a step a `mock` workaround touched is not marked `real` and that every mocked step says why, that every `product` failure of this run has a root cause, and that nothing looks like a credential. It writes the page and `publish.json`.
    It also grades each step's evidence (`scripts/audit.py`, also runnable alone: `python <skill-dir>/scripts/audit.py <workdir>`; set `AV_CONTRACT_ENFORCED=1` to force the contract rule), marks `newlyFailing` / `newlyPassing` against the previous run, and writes `results/findings.json`. Read its `audit:`, `diff:` and `findings:` lines. A `product` failure takes `severity` (`wrong money`, `wrong state`, `wrong message`, `cosmetic`; default `wrong state`) from the step draft.
 3. Preview the page locally in the headless browser. A local copy needs `<!doctype html><meta charset="utf-8">` prepended, and a local static server so the evidence paths resolve. Check:
    - the Results tab;
@@ -278,7 +293,8 @@ Sign-off (Status `signed`, `Signed`) is the user's; never set it.
 ## 7. Report
 
 Lead with the verdict and the link. Then, in a few lines:
-- each AC: pass, fail or not complete;
+- each AC: pass, fail or not complete, and for a pass that rests only on mocked steps, say so;
+- the backend behind the run: how many steps real, set-up mocked and mocked, and for each mocked step the one-line why;
 - every failure, with its cause and the one-line expected vs actual;
 - for each analysed issue: the root cause in a sentence with its confidence, the proposed fix (`file:line`), whether it was verified, and any fix choice that waits for the owner;
 - any `human` steps from the page, with what to check (there should be none of your own making);
@@ -296,5 +312,5 @@ These principles shaped the page. Keep them when you adapt.
 
 - **Proof of doing, proof of seeing, a way to check yourself.** The action trail and the recording show the step was done. The checks and screenshots show what was seen. Links to the created records let the reader look for themselves.
 - **What the reader needs first, the rest one click away.** A reviewer reads a step in this order: did it hold, what went wrong, what was actually done, the proof, why, what to change. On the Run tab each step leads with its status, the summary and what went wrong; then "What the runner did" (the recorded actions beside the step's instruction, screenshots in place); then the checks (a passed step folds them into one line, a failed one shows only those that did not hold); then the proof screenshot with the step's recording, then the key API call. A failed step then shows its root cause and its proposed fix as two panels of their own, each in its own colour (red is only for what went wrong): the summaries and the Copy fix prompt button are visible, the trace, proof, patch and alternatives open on request. The rest of the trail (all API calls, data reads, console, records) is folded under the step and stays closed until the reader digs. The Evidence tab only regroups the same material for browsing.
-- **Honest labels.** `asserted`, `observed` and `manual` tell the reader how much weight a pass carries. `retried`, `blocked` and `cause` stop a flaky or environmental problem from posing as a product verdict, or the other way round.
+- **Honest labels.** `asserted`, `observed` and `manual` tell the reader how much weight a pass carries, and `backend` (`request` and `setup`, each real or mocked, with the why) whether the server or a mock gave the answer. `retried`, `blocked` and `cause` stop a flaky or environmental problem from posing as a product verdict, or the other way round.
 - **The reader's word wins.** Marks the user makes on the page override the automated ones, and a new automated run clears marks made against the old run.

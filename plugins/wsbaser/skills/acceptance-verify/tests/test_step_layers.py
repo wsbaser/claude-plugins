@@ -151,6 +151,44 @@ class StepLayers(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertEqual(r["layer"], "ui")
 
+    def test_backend_defaults_to_real(self):
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(r["backend"], {"request": "real", "setup": "real"})
+        self.assertIn("request real, setup real", out)
+
+    def test_mock_workaround_without_backend_needs_it(self):
+        self.put("results/run.json", {"workarounds": [{"name": "stub", "what": "answers GET /x", "kind": "mock"}]})
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"workarounds": ["stub"]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(rc, 0, err)
+        self.assertNotIn("backend", r)
+        self.assertIn("needs: backend", out)
+
+    def test_patch_workaround_keeps_real(self):
+        self.put("results/run.json", {"workarounds": [{"name": "fill", "what": "fills a field", "kind": "patch"}]})
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"workarounds": ["fill"]})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(r["backend"], {"request": "real", "setup": "real"})
+
+    def test_mocked_backend_from_draft(self):
+        b = {"request": "mocked", "setup": "real", "why": "Dev answers 500 on activate.", "mocks": {"request": ["GET /x -> 1"]}}
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"backend": b})
+        rc, out, err, r = self.step("1.1")
+        self.assertEqual(r["backend"], b)
+        self.assertNotIn("needs: backend", out)
+
+    def test_mocked_backend_without_why_needs_it(self):
+        self.put("results/raw/1.1.json", {"checks": [CHECK], "calls": [CALL]})
+        self.put("results/drafts/1.1.json", {"backend": {"request": "real", "setup": "mocked"}})
+        rc, out, err, r = self.step("1.1")
+        self.assertIn("needs: backend.why", out)
+        self.assertIn("needs: backend.mocks.setup", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -239,6 +239,12 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
     for k in (res.get("values") or {}):
         if k not in fields:
             errors.append(f"results.values.{k} is not a field in data.groups")
+    mock_names = {w.get("name") for w in run.get("workarounds") or []
+                  if isinstance(w, dict) and w.get("kind") == "mock"}
+    for w in run.get("workarounds") or []:
+        if isinstance(w, dict) and w.get("kind") not in (None, "mock", "patch"):
+            errors.append(f"results.run.workarounds '{w.get('name')}': kind must be mock (answers in place of "
+                          f"the server) or patch (changes the request; the server still answers)")
     for sid, r in (res.get("steps") or {}).items():
         where = f"results step {sid}"
         if sid not in ids:
@@ -288,6 +294,7 @@ def validate_results(res, ids, fields, out_dir, published, errors, warnings, ste
                 errors.append(f"{where}: fix.chosen '{fx.get('chosen')}' is not one of the fix options {opts}")
             if fx.get("needsOwner") and not (fx.get("needsOwnerReason") or "").strip():
                 errors.append(f"{where}: fix.needsOwner needs needsOwnerReason")
+        validate_backend(r, where, st, mock_names, errors, warnings)
         if r.get("issue") is not None and not isinstance(r["issue"], str):
             errors.append(f"{where}: issue must be a short string shared by steps that fail for the same reason")
         checks = r.get("checks") or []
@@ -328,6 +335,34 @@ GRADES = ("valid", "weak", "invalid")
 FINDING_KEYS = ("id", "issue", "severity", "steps", "violates", "expected", "actual", "repro", "evidence",
                 "where", "families", "rootCause", "bugDraft")
 FINDING_SEVERITIES = ("wrong money", "wrong state", "wrong message", "cosmetic")
+
+
+BACKEND_PARTS = ("request", "setup")  # each "real" or "mocked"
+
+
+def validate_backend(r, where, st, mock_names, errors, warnings):
+    """Every pass or fail says whether the real backend answered its checked request and its set-up."""
+    b = r.get("backend")
+    mocked_by = sorted(set(r.get("workarounds") or []) & mock_names)
+    if b is None:
+        if st in ("pass", "fail"):
+            (errors if mocked_by else warnings).append(
+                f"{where}: no backend record" + (f", although mock workarounds {mocked_by} touched it" if mocked_by else "")
+                + "; the page shows 'Backend not recorded'. Set backend.request and backend.setup (real or mocked)")
+        return
+    if not isinstance(b, dict) or any(b.get(p) not in ("real", "mocked") for p in BACKEND_PARTS):
+        errors.append(f"{where}: backend needs request and setup, each real or mocked")
+        return
+    mocked = [p for p in BACKEND_PARTS if b[p] == "mocked"]
+    if not mocked and mocked_by:
+        errors.append(f"{where}: backend request and setup are real, but mock workarounds {mocked_by} answered for it")
+    if mocked and not (b.get("why") or "").strip():
+        errors.append(f"{where}: backend has a mocked part, so it needs 'why': why the real backend could not be used")
+    mocks = b.get("mocks") or {}
+    for p in mocked:
+        calls = mocks.get(p) if isinstance(mocks, dict) else None
+        if not calls or not isinstance(calls, list) or not all(isinstance(c, str) and c.strip() for c in calls):
+            errors.append(f"{where}: backend.{p} is mocked, so it needs mocks.{p}: the mocked calls and what they answered")
 
 
 def validate_run_extras(res, ids, errors):

@@ -55,6 +55,7 @@
   "records": [ { "label": "Journal {J4}", "route": "inventory/inventory-posting?selectedJournal=[J4]", "kind": "created" } ],
   "values": { "ERRTXT": "ERR_STOCK_ENTRY_CONSUMED" },
   "notes": "Free text for anything unusual (HTML).",
+  "backend": { "request": "mocked", "setup": "real", "why": "Activating on dev answers 500, so the on-state cannot be produced for real.", "mocks": { "request": ["GET /api/electronic-invoicing/status -> 1 (on)"] } },
   "retry": false
 }
 ```
@@ -79,9 +80,10 @@
 | `values` | Field keys from `data.groups`. They prefill Test data, so later routes and steps resolve. |
 | `acs` | One verdict per AC (`{"AC1": "pass", "AC2": "fail"}`) for a step that covers several ACs. `step.py` derives it from checks that carry `ac`. The AC roll-up uses it instead of the step's overall status. |
 | `issue` | Short title shared by every step that fails for the same reason; the Results tab groups them into one item. |
-| `workarounds` | Names of the environment patches that changed this step's requests. |
+| `workarounds` | Names of the run's workarounds (`run.json` `workarounds`) that touched this step: patches and mocks. |
+| `backend` | Two answers, each `real` or `mocked`: `request` (did the real backend answer the request the step checks; a mocked one proves the frontend's handling, not the backend) and `setup` (did the step reach its starting state for real; a mocked one e.g. made a screen reachable). A mocked part needs `why` (one plain sentence: why the real backend could not be used) and its calls under `mocks.request` / `mocks.setup` (each call and what it answered). `step.py` writes `{"request": "real", "setup": "real"}` for a pass or fail whose draft has none, unless a `mock` workaround touched the step; then it asks for one. `build.py` refuses both `real` on a step a `mock` workaround touched. The page shows a **Request: real / mocked** tag on every step and a **Setup mocked** tag when set-up was faked (a click opens the why and the calls), a note under the summary, counts on the Results tab, and marks each AC that passes only on a mocked request. |
 
-`run.json` may also carry `"inProgress": true` (a progress publish after a phase: the verdict reads "Run in progress", and steps without a result are not flagged) and `"workarounds": [{ "name": "journal-date", "what": "fills the journal date the deployed frontend leaves out" }]`.
+`run.json` may also carry `"inProgress": true` (a progress publish after a phase: the verdict reads "Run in progress", and steps without a result are not flagged) and `"workarounds": [{ "name": "journal-date", "what": "fills the journal date the deployed frontend leaves out", "kind": "patch" }, { "name": "einv-status-stub", "what": "answers GET /electronic-invoicing/status with 1 (on)", "kind": "mock" }]`. `kind` is `patch` (changes what the app sends; the real server still answers) or `mock` (answers in place of the server).
 
 Step fields added by the audit and findings: `audit` (`{ "grade": "valid|weak|invalid", "reasons": [{ "code", "text" }] }`, written by `finish.py`), `clipDropped` (why `clipcheck.py --apply` removed a clip), `contractChecked` (`true`, written by `step.py` once the step's requests were checked against the contract; a draft's `contractChecked` is dropped on `ui` steps and passed through on `api` and `sql` steps) and `"contract"` (`{ "schema", "checked", "unmatched": ["<METHOD> <path>"], "violations": [{ "rule", "request", "route", "at", "expected", "actual", "message" }] }`, plus `"uncheckedBodies": ["<METHOD> <path>"]` when capture.js cut a body, written by `step.py`; see `references/contract-check.md`) and `severity` (`wrong money`, `wrong state`, `wrong message` or `cosmetic`; default `wrong state`; set in the step draft, read for `product` failures).
 

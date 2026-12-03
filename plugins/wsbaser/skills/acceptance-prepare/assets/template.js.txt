@@ -265,6 +265,8 @@
         (R.run.env && R.run.env.app ? ' against ' + R.run.env.app.replace(/^https?:\/\//, '') + (R.run.env.tenant ? '/' + R.run.env.tenant : '') : '') + '.');
       lines.push('Evidence: ' + t.checks + ' checks, ' + t.shots + ' screenshots, ' + t.videos + ' videos, ' + t.http + ' API calls.');
       (R.run.env && R.run.env.builds || []).forEach(function (b) { lines.push('Build ' + b.label + ': ' + b.value); });
+      lines.push('Backend: ' + t.be.real + ' steps with a real request, ' + t.be['setup-mocked'] + ' real request with mocked setup, ' + t.be.mocked + ' with a mocked request' + (t.be.unknown ? ', ' + t.be.unknown + ' not recorded' : '') + '.');
+      steps.forEach(function (s) { var r = RS[s.id]; if (beMode(r) === 'mocked') lines.push('- ' + s.id + ' request mocked: ' + plain((r.backend && r.backend.why) || 'no reason recorded')); });
     }
     var au = R && R.run && R.run.audit;
     if (au && au.invalid > 0) lines.push('Not a pass: ' + au.invalid + ' step(s) have invalid evidence (' + (au.invalidSteps || []).join(', ') + ')');
@@ -550,6 +552,10 @@ function fixPrompt(ids) {
     if (r.video && r.video.src) ev.push(r.video.src);
     if (ev.length) L.push("Evidence on the page: " + ev.join(", "));
     if ((r.workarounds || []).length) L.push("Environment patches used: " + r.workarounds.join(", "));
+    var bm = beMode(r), bo = beOf(r) || {}, bk = bo.mocks || {};
+    if (bm) L.push("Backend: " + BACKEND[bm][0] + (beSetupMocked(r) ? ", setup mocked" : "") + (bo.why ? " (" + plain(bo.why) + ")" : "") +
+      ((bk.request || []).length ? "; mocked request: " + bk.request.join("; ") : "") +
+      ((bk.setup || []).length ? "; mocked to set up: " + bk.setup.join("; ") : ""));
   });
   var blocked = rerun.filter(function (id) { return ids.indexOf(id) < 0; });
   if (blocked.length) L.push("", "Blocked by this failure, re-run them too: " + blocked.join(", "));
@@ -717,6 +723,7 @@ function evTotals() {
     vsec: 0,
     by: { pass: 0, fail: 0, blocked: 0, skip: 0, manual: 0 },
     meth: { asserted: 0, observed: 0, manual: 0 },
+    be: { real: 0, "setup-mocked": 0, mocked: 0, unknown: 0 },
   };
   ((R && R.videos) || []).forEach(function (v) {
     t.videos++;
@@ -737,6 +744,8 @@ function evTotals() {
     }).length;
     if (r.status in t.by) t.by[r.status]++;
     if (r.method in t.meth) t.meth[r.method]++;
+    var bm = beMode(r);
+    if (bm) t.be[bm in t.be ? bm : "unknown"]++;
   });
   return t;
 }
@@ -799,6 +808,158 @@ function causeChip(r) {
         esc(CAUSE_LABEL[r.cause] || r.cause) +
         "</span>"
     : "";
+}
+// Two questions per step: did the real backend answer the request the step checks, and was the step's
+// starting state (setup) reached for real? The request decides how far a pass can be trusted.
+var BACKEND = {
+  real: ["Request: real", "The request this step checks was answered by the real backend"],
+  "setup-mocked": ["Request: real", "The request this step checks was answered by the real backend"],
+  mocked: [
+    "Request: mocked",
+    "The request this step checks was answered by a mock. This proves the frontend handles that answer, not that the backend gives it",
+  ],
+  unknown: ["Backend not recorded", "The run did not record whether the backend was real or mocked"],
+};
+var SETUP_MOCKED = "The step's starting state was reached with mocks, not with the real backend";
+function beOf(r) {
+  var b = r && r.backend;
+  return b && typeof b === "object" ? b : null;
+}
+function beSetupMocked(r) {
+  var b = beOf(r);
+  return !!b && b.setup === "mocked";
+}
+// One bucket per step for the counts: mocked (request mocked), setup-mocked (request real, setup mocked), real, unknown.
+function beMode(r) {
+  if (!r) return "";
+  var b = beOf(r);
+  if (!b) return r.status === "pass" || r.status === "fail" ? "unknown" : "";
+  if (b.request === "mocked") return "mocked";
+  if (b.request !== "real") return "unknown";
+  return b.setup === "mocked" ? "setup-mocked" : "real";
+}
+function beCls(m) {
+  return m === "mocked" ? "mocked" : m === "unknown" ? "unknown" : "real";
+}
+function beBtn(cls, id, label) {
+  return (
+    '<button type="button" class="be ' + cls + '" data-be="' + esc(id) +
+    '" aria-haspopup="dialog" aria-expanded="false" title="What was mocked, and why">' + BE_ICON + esc(label) + "</button>"
+  );
+}
+// The request tag, plus a quieter "Setup mocked" tag when the starting state was faked. Both open the popup.
+function backendChip(r, id) {
+  var m = beMode(r);
+  if (!m) return "";
+  return beBtn(beCls(m), id, BACKEND[m][0]) + (beSetupMocked(r) ? beBtn("setup", id, "Setup mocked") : "");
+}
+function beTags(r) {
+  var m = beMode(r);
+  return (
+    '<span class="be ' + beCls(m) + '">' + BE_ICON + esc(BACKEND[m][0]) + "</span>" +
+    (beSetupMocked(r) ? '<span class="be setup">' + BE_ICON + "Setup mocked</span>" : "")
+  );
+}
+function beCalls(list) {
+  return "<ul>" + list.map(function (x) { return "<li><code>" + esc(x) + "</code></li>"; }).join("") + "</ul>";
+}
+var BE_POP = { el: null, from: null };
+function bePopHtml(id) {
+  var r = RS[id] || {},
+    m = beMode(r),
+    setup = beSetupMocked(r),
+    b = beOf(r) || {},
+    mk = b.mocks || {},
+    s = steps[byId[id]],
+    h =
+      '<div class="be-pop-head">' + beTags(r) +
+      '<button type="button" class="be-pop-x" data-be-close aria-label="Close">×</button></div>' +
+      '<p class="be-pop-step"><span class="mono">' + esc(id) + "</span> " + esc(s ? s.t : "") + "</p>" +
+      '<p class="be-pop-lead"><b>Request.</b> ' + esc(BACKEND[m][1]) + ".</p>" +
+      (setup ? '<p class="be-pop-lead"><b>Setup.</b> ' + esc(SETUP_MOCKED) + ".</p>" : "");
+  if (m === "mocked" || setup) {
+    h += '<h4>Why mocks</h4><p>' + (b.why ? fill(b.why) : '<span class="cap">No reason recorded.</span>') + "</p>";
+    if ((mk.request || []).length) h += "<h4>Mocked request</h4>" + beCalls(mk.request);
+    if ((mk.setup || []).length) h += "<h4>Mocked to set up</h4>" + beCalls(mk.setup);
+  }
+  return h;
+}
+function closeBePop() {
+  var P = BE_POP;
+  if (!P.el || P.el.hidden) return;
+  P.el.hidden = true;
+  if (P.from) {
+    P.from.setAttribute("aria-expanded", "false");
+    if (document.body.contains(P.from)) P.from.focus();
+  }
+  P.from = null;
+}
+function openBePop(btn) {
+  var P = BE_POP;
+  if (P.from === btn && !P.el.hidden) return closeBePop();
+  closeBePop();
+  if (!P.el) {
+    P.el = document.createElement("div");
+    P.el.id = "be-pop";
+    P.el.className = "be-pop";
+    P.el.setAttribute("role", "dialog");
+    P.el.setAttribute("aria-label", "Backend behind this step");
+    P.el.tabIndex = -1;
+    document.body.appendChild(P.el);
+  }
+  P.el.innerHTML = bePopHtml(btn.getAttribute("data-be"));
+  P.el.hidden = false;
+  P.from = btn;
+  btn.setAttribute("aria-expanded", "true");
+  var a = btn.getBoundingClientRect(),
+    w = P.el.offsetWidth,
+    hgt = P.el.offsetHeight,
+    left = Math.max(8, Math.min(a.left, window.innerWidth - w - 8)),
+    top = a.bottom + 6;
+  if (top + hgt > window.innerHeight - 8 && a.top - hgt - 6 > 8) top = a.top - hgt - 6;
+  P.el.style.left = left + "px";
+  P.el.style.top = top + "px";
+  P.el.focus();
+}
+document.addEventListener("click", function (e) {
+  var t = e.target.closest && e.target.closest("[data-be]");
+  if (t) { e.preventDefault(); e.stopPropagation(); openBePop(t); return; }
+  if (e.target.closest && e.target.closest("[data-be-close]")) { closeBePop(); return; }
+  if (BE_POP.el && !BE_POP.el.hidden && !BE_POP.el.contains(e.target)) closeBePop();
+}, true);
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && BE_POP.el && !BE_POP.el.hidden) { e.stopPropagation(); closeBePop(); } }, true);
+window.addEventListener("resize", closeBePop);
+document.addEventListener("scroll", function (e) { if (!BE_POP.el || !BE_POP.el.contains(e.target)) closeBePop(); }, true);
+// A database drum: drawn solid for a real backend, dashed for a mocked one (CSS sets the dash).
+var BE_ICON =
+  '<svg class="be-i" viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="3.5" rx="5.5" ry="2"/>' +
+  '<path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/></svg>';
+function backendNote(r) {
+  var m = beMode(r),
+    setup = beSetupMocked(r),
+    b = beOf(r) || {},
+    mk = b.mocks || {};
+  if (m !== "mocked" && !setup) return "";
+  function calls(label, list) {
+    return (list || []).length
+      ? '<span class="be-mocks">' + label + " " + list.map(function (x) { return "<code>" + esc(x) + "</code>"; }).join(" ") + "</span>"
+      : "";
+  }
+  return (
+    '<p class="be-note ' + (m === "mocked" ? "mocked" : "setup") + '"><b>' +
+    (m === "mocked" ? (setup ? "Request and setup mocked." : "Request mocked.") : "Request real; setup mocked.") +
+    "</b> " +
+    (b.why ? fill(b.why) : "No reason recorded.") +
+    calls("Mocked request:", mk.request) +
+    calls("Mocked to set up:", mk.setup) +
+    "</p>"
+  );
+}
+// Steps that pass an AC only on mocked backend answers.
+function acMockedSteps(a) {
+  return acMap[a][1].filter(function (id) {
+    return acRes(id, a) === "pass" && beMode(RS[id]) === "mocked";
+  });
 }
 function hasClip(r) {
   return !!(r && r.video && r.video.src);
@@ -1097,6 +1258,7 @@ function evHtml(s) {
     esc(STATUS_LABEL[st] || st) +
     "</span>" +
     methodChip(r) +
+    backendChip(r, s.id) +
     causeChip(r) +
     auditChip(r.audit) +
     (r.retry
@@ -1113,6 +1275,7 @@ function evHtml(s) {
       esc(state.res[s.id]) +
       "</b>. Your mark counts for the verdict.</p>";
   if (r.summary) h += '<p class="ev-sum">' + fill(r.summary) + "</p>";
+  h += backendNote(r);
   var rcaPanels = "";
   if (r.failure) {
     var f = r.failure;
@@ -1324,6 +1487,28 @@ function attItem(s, ids) {
     "</div></div>"
   );
 }
+// The steps whose result rests on mocks, each with why the real backend could not be used.
+function mockedList() {
+  var list = steps.filter(function (s) {
+    var m = beMode(RS[s.id]);
+    return m === "mocked" || m === "setup-mocked";
+  });
+  if (!list.length) return "";
+  return (
+    '<ul class="be-list">' +
+    list
+      .map(function (s) {
+        var r = RS[s.id];
+        return (
+          "<li>" + chip(s.id) + " " + backendChip(r, s.id) + " " +
+          (r.backend && r.backend.why ? fill(r.backend.why) : '<span class="cap">No reason recorded.</span>') +
+          "</li>"
+        );
+      })
+      .join("") +
+    "</ul>"
+  );
+}
 function renderResults() {
   if (!R) return;
   var t = evTotals(),
@@ -1357,6 +1542,9 @@ function renderResults() {
     : nt
     ? nt + " of " + acs.length + " acceptance criteria still need you"
     : "Ready to close: all " + acs.length + " acceptance criteria pass";
+  var acsMocked = acs.filter(function (a) { return st[a] === "pass" && acMockedSteps(a).length; });
+  if (acsMocked.length && !bad && !run.inProgress)
+    head += " (" + acsMocked.length + " of them only on a mocked request)";
   var where = env.app
     ? env.app.replace(/^https?:\/\//, "").replace(/\/+$/, "") +
       (env.tenant ? "/" + env.tenant : "")
@@ -1431,7 +1619,13 @@ function renderResults() {
           st[a] +
           '">' +
           (st[a] === "todo" ? "not complete" : st[a]) +
-          "</span></td></tr>"
+          "</span>" +
+          (st[a] === "pass" && acMockedSteps(a).length
+            ? ' <span class="be mocked" title="Passes only on steps whose checked request was mocked: ' +
+              esc(acMockedSteps(a).join(", ")) +
+              '">' + BE_ICON + "Request mocked</span>"
+            : "") +
+          "</td></tr>"
         );
       })
       .join("") +
@@ -1473,6 +1667,24 @@ function renderResults() {
     ' judged from a screenshot</span><span><i style="background:var(--accent-2)"></i>' +
     t.meth.manual +
     " not automated</span></div>" +
+    '<h3 class="be-h">Backend behind the steps</h3><div class="meter" aria-hidden="true">' +
+    seg("a", t.be.real) +
+    seg("o", t.be["setup-mocked"]) +
+    seg("f", t.be.mocked) +
+    seg("m", t.be.unknown) +
+    "</div>" +
+    '<div class="legend"><span><i style="background:var(--pass)"></i>' +
+    t.be.real +
+    ' request real</span><span><i style="background:var(--warn)"></i>' +
+    t.be["setup-mocked"] +
+    ' request real, setup mocked</span><span><i style="background:var(--fail)"></i>' +
+    t.be.mocked +
+    " request mocked</span>" +
+    (t.be.unknown
+      ? '<span><i style="background:var(--accent-2)"></i>' + t.be.unknown + " not recorded</span>"
+      : "") +
+    "</div>" +
+    mockedList() +
     '<div class="tbl-wrap"><table class="dt"><tbody>' +
     envRows
       .map(function (r) {
@@ -1667,6 +1879,7 @@ function renderEvidence() {
       esc(s.t) +
       " " +
       methodChip(r) +
+      backendChip(r, s.id) +
       '</h3><div class="shots">' +
       list
         .map(function (sh, i) {

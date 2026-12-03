@@ -33,6 +33,11 @@ Fills in by itself, unless the draft says otherwise:
            failure.where = the FE Infrastructure service found under --fe). No schema: unchecked, a needs line.
            On ui steps only this check sets contractChecked: a draft's contractChecked is dropped (api and sql
            steps keep the draft's). A body capture.js cut at 200000 chars is listed, not checked.
+  backend  whether the real backend answered the request the step checks and its set-up: the draft's
+           `backend` ({"request": "real|mocked", "setup": "real|mocked", "why": "…",
+           "mocks": {"request": ["GET /x -> 1"], "setup": […]}}), else both real for a pass or fail. A step
+           whose `workarounds` name a run workaround of kind "mock" (results/run.json) must mark a part mocked;
+           a mocked part needs a short `why` and its calls under `mocks`.
 Prints the step's status and anything the reader would miss (a failed step without a cause or summary).
 """
 import json
@@ -75,6 +80,48 @@ def opt(args, flag):
 
 
 LAYERS = ("api", "sql", "ui")
+BACKEND_PARTS = ("request", "setup")  # each "real" or "mocked"
+
+
+def mock_workarounds(wd):
+    """Names of the run's workarounds that answer in place of the server (kind "mock")."""
+    p = wd / "results" / "run.json"
+    if not p.is_file():
+        return set()
+    run = json.loads(p.read_text(encoding="utf-8"))
+    return {w.get("name") for w in run.get("workarounds") or [] if isinstance(w, dict) and w.get("kind") == "mock"}
+
+
+def backend_of(draft, status, mocks_used, sid):
+    """The step's backend record and the lines to print. A pass or fail always gets one."""
+    b = draft.get("backend")
+    if b is None:
+        if status not in ("pass", "fail"):
+            return None, []
+        if mocks_used:
+            return None, [f"  needs: backend: workarounds {sorted(mocks_used)} answer in place of the server; set "
+                          f"backend.request and backend.setup (real or mocked), backend.why and backend.mocks in "
+                          f"results/drafts/{sid}.json"]
+        return {"request": "real", "setup": "real"}, []
+    if not isinstance(b, dict):
+        sys.exit(f"error: step {sid}: backend must be an object with request and setup")
+    b = dict(b)
+    b.setdefault("setup", "real")
+    for part in BACKEND_PARTS:
+        if b.get(part) not in ("real", "mocked"):
+            sys.exit(f"error: step {sid}: backend.{part} must be real or mocked")
+    lines = []
+    mocked = [part for part in BACKEND_PARTS if b[part] == "mocked"]
+    if not mocked and mocks_used:
+        lines.append(f"  needs: backend: request and setup are real but workarounds {sorted(mocks_used)} are mocks; "
+                     f"mark the part they answered as mocked")
+    if mocked and not str(b.get("why") or "").strip():
+        lines.append("  needs: backend.why: one short sentence on why the real backend could not be used")
+    for part in mocked:
+        if not (b.get("mocks") or {}).get(part):
+            lines.append(f"  needs: backend.mocks.{part}: the mocked calls and what they answered "
+                         f"(\"GET /x -> 1 (on)\")")
+    return b, lines
 
 
 def schema_path(wd, flag):
@@ -209,6 +256,10 @@ def main():
             continue  # a ui step's contractChecked is step.py's own: only a real check sets it
         if k in draft:
             r[k] = draft[k]
+    mocks_used = set(r.get("workarounds") or []) & mock_workarounds(wd)
+    backend, backend_lines = backend_of(draft, r["status"], mocks_used, sid)
+    if backend:
+        r["backend"] = backend
     if draft.get("http"):  # the draft's own entries win, but never skip the redaction
         r["http"] = [draft_http(e) for e in draft["http"]]
     contract_lines = []
@@ -246,8 +297,9 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     print(f"{sid} [{layer}]: {r['status']} ({len(r['checks'])} checks, {len(shots)} shots, {len(r.get('http') or [])} calls"
-          + (", clip" if "video" in r else "") + (f", acs {r['acs']}" if "acs" in r else "") + ")")
-    for line in contract_lines:
+          + (", clip" if "video" in r else "") + (f", acs {r['acs']}" if "acs" in r else "")
+          + (f", request {r['backend']['request']}, setup {r['backend']['setup']}" if "backend" in r else "") + ")")
+    for line in contract_lines + backend_lines:
         print(line)
     if r["status"] in ("fail", "blocked", "manual") and not (r.get("summary") or r.get("failure")):
         print(f"  needs: summary in results/drafts/{sid}.json")

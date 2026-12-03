@@ -324,6 +324,36 @@ table.key td { white-space: nowrap; padding-right: 28px; }
 .meth { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 7px; white-space: nowrap; }
 .meth.asserted { color: var(--pass); border-color: color-mix(in srgb, var(--pass) 45%, transparent); }
 .meth.observed { color: var(--warn); border-color: var(--warn-line); }
+.be { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; line-height: 1; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; padding: 3px 8px 3px 6px; white-space: nowrap; }
+.be-i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.be.real { color: var(--pass); border-color: color-mix(in srgb, var(--pass) 45%, transparent); }
+.be.setup { color: var(--muted); border-style: dashed; }
+.be.mocked { color: color-mix(in srgb, var(--warn) 80%, var(--fg)); background: var(--warn-soft); border-color: var(--warn); }
+.be.mocked .be-i, .be.setup .be-i, .be.unknown .be-i { stroke-dasharray: 2.2 1.8; }
+button.be + button.be { margin-left: 4px; }
+button.be { font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; background: transparent; }
+button.be.mocked { background: var(--warn-soft); }
+button.be:hover { filter: brightness(.94); }
+button.be:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+button.be[aria-expanded="true"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 30%, transparent); }
+.be-pop { position: fixed; z-index: 45; width: min(380px, calc(100vw - 16px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 8px; padding: 12px 14px 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08); font-size: var(--fs-sm); line-height: 1.5; }
+.be-pop:focus { outline: none; }
+.be-pop-head { display: flex; align-items: center; gap: 6px; }
+.be-pop-head .be-pop-x { margin-left: auto; }
+.be-pop .be-pop-step { margin: 8px 0 0; color: var(--muted); }
+.be-pop-x { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px; }
+.be-pop-x:hover { background: var(--hover); color: var(--fg); }
+.be-pop .be-pop-lead { margin: 8px 0 0; }
+.be-pop h4 { margin: 12px 0 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.be-pop p { margin: 0; }
+.be-pop ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.be-pop code { font-family: var(--font-mono); font-size: 12px; background: var(--hover); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+.be-note { margin: 0; padding: 8px 12px; border: 1px solid var(--warn-line); background: var(--warn-soft); border-radius: 6px; }
+.be-note.setup { background: transparent; border-color: var(--line-strong); }
+.be-mocks { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.be-mocks code { margin-right: 6px; }
+.be-h { font-size: 13px; margin: 14px 0 6px; }
+.be-list { margin: 8px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
 .cause { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 7px; white-space: nowrap; background: var(--hover); color: var(--muted); }
 .cause.product { background: var(--fail-soft); color: var(--fail); }
 .cause.known { background: var(--warn-soft); color: var(--warn); }
@@ -521,7 +551,7 @@ ol.acts .verb { font-family: var(--font-mono); font-size: 11px; color: var(--mut
 .att-item .xa dt.k-fix { color: var(--accent); }
 .att-item .xa dt.k-rc, .att-item .xa dt.k-rc + dd { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .meter { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--hover); }
-.meter i { display: block; } .meter .a { background: var(--pass); } .meter .o { background: var(--warn); } .meter .m { background: var(--accent-2); }
+.meter i { display: block; } .meter .a { background: var(--pass); } .meter .o { background: var(--warn); } .meter .m { background: var(--accent-2); } .meter .f { background: var(--fail); }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--muted); }
 .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 
